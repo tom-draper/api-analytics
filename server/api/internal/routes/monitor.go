@@ -83,7 +83,7 @@ type MonitorPing struct {
 func getUserMonitor(db *database.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := c.Param("userID")
-		if userID == "" {
+		if !validUserID(userID) {
 			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "Invalid user ID."})
 			return
 		}
@@ -128,6 +128,11 @@ func addUserMonitor(db *database.DB) gin.HandlerFunc {
 		if monitor.UserID == "" {
 			log.Info("user ID empty")
 			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "User ID required."})
+			return
+		}
+		if !validUserID(monitor.UserID) {
+			log.Info("user ID invalid format")
+			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "Invalid user ID."})
 			return
 		}
 
@@ -235,6 +240,11 @@ func deleteUserMonitor(db *database.DB) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "User ID required."})
 			return
 		}
+		if !validUserID(body.UserID) {
+			log.Info("user ID invalid format")
+			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "Invalid user ID."})
+			return
+		}
 
 		log.Info(fmt.Sprintf("id=%s: delete monitor", body.UserID))
 
@@ -271,8 +281,8 @@ func deleteUserMonitor(db *database.DB) gin.HandlerFunc {
 func getUserPings(db *database.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := c.Param("userID")
-		if userID == "" {
-			log.Info("user ID empty")
+		if !validUserID(userID) {
+			log.Info("invalid user ID")
 			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "Invalid user ID."})
 			return
 		}

@@ -20,8 +20,8 @@ func requestsRecorderFor(t *testing.T, rawQuery string) *httptest.ResponseRecord
 
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodGet, "/requests/some-user-id?"+rawQuery, nil)
-	c.Params = gin.Params{{Key: "userID", Value: "some-user-id"}}
+	c.Request = httptest.NewRequest(http.MethodGet, "/requests/"+testUserID+"?"+rawQuery, nil)
+	c.Params = gin.Params{{Key: "userID", Value: testUserID}}
 
 	getRequestsHandler(nil, &config.Config{PageSize: 250_000, MaxLoad: 1_000_000})(c)
 	return recorder
@@ -119,9 +119,9 @@ func paginatedRecorderFor(t *testing.T, page string) *httptest.ResponseRecorder 
 
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodGet, "/requests/some-user-id/"+page, nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/requests/"+testUserID+"/"+page, nil)
 	c.Params = gin.Params{
-		{Key: "userID", Value: "some-user-id"},
+		{Key: "userID", Value: testUserID},
 		{Key: "page", Value: page},
 	}
 
@@ -159,6 +159,34 @@ func TestGetPaginatedRequestsHandlerAcceptsValidPage(t *testing.T) {
 			recorder := paginatedRecorderFor(t, page)
 			if recorder.Code == http.StatusBadRequest {
 				t.Errorf("page %s was rejected, expected it to be accepted", page)
+			}
+		})
+	}
+}
+
+const testUserID = "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b"
+
+// users.user_id is a uuid column, so a malformed ID must be rejected before the
+// query rather than surfacing as a Postgres cast error and a 500.
+func TestRequestsHandlersRejectMalformedUserID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := &config.Config{PageSize: 250_000, MaxLoad: 1_000_000}
+	for _, userID := range []string{"", "some-user-id", "3f2b8c1e9a4d4e6f8b2a1c5d7e9f0a3b", testUserID + "x"} {
+		t.Run(userID, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("user ID %q reached the database: %v", userID, r)
+				}
+			}()
+			for _, handler := range []gin.HandlerFunc{getRequestsHandler(nil, cfg), getPaginatedRequestsHandler(nil, cfg)} {
+				recorder := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(recorder)
+				c.Request = httptest.NewRequest(http.MethodGet, "/requests/x/1", nil)
+				c.Params = gin.Params{{Key: "userID", Value: userID}, {Key: "page", Value: "1"}}
+				handler(c)
+				if recorder.Code != http.StatusBadRequest {
+					t.Errorf("status = %d, expected %d", recorder.Code, http.StatusBadRequest)
+				}
 			}
 		})
 	}

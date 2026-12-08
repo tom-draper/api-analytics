@@ -179,8 +179,8 @@ func streamGzipJSON(w io.Writer, data any) error {
 func getRequestsHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := c.Param("userID")
-		if userID == "" {
-			log.Info("user ID empty")
+		if !validUserID(userID) {
+			log.Info("invalid user ID")
 			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "Invalid user ID."})
 			return
 		}
@@ -272,8 +272,8 @@ func getRequestsHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 func getPaginatedRequestsHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		userID := c.Param("userID")
-		if userID == "" {
-			log.Info("user ID empty")
+		if !validUserID(userID) {
+			log.Info("invalid user ID")
 			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": "Invalid user ID."})
 			return
 		}

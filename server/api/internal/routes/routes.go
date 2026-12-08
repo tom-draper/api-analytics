@@ -63,6 +63,14 @@ func requireAPIKeyParam(c *gin.Context) (string, bool) {
 	return apiKey, true
 }
 
+// validUserID reports whether id has the UUID format of the users.user_id
+// column. Anything else would make Postgres fail to cast the bind parameter,
+// surfacing a malformed or mistyped dashboard link as a 500 database error
+// rather than a 400.
+func validUserID(id string) bool {
+	return database.ValidAPIKey(id)
+}
+
 func getNullableString(value *string) string {
 	if value == nil {
 		return ""
