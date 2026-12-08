@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS requests (
-    request_id serial PRIMARY KEY,
+    request_id bigserial PRIMARY KEY,
     api_key uuid NOT NULL,
     method smallint NOT NULL,
     created_at timestamp with time zone NOT NULL,
