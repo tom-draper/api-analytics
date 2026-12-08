@@ -162,6 +162,12 @@ func main() {
 
 By default, API Analytics logs and stores the client IP address of all incoming requests made to your API and infers a location (country) from each IP address if possible. The IP address is used as a form of client identification in the dashboard to estimate the number of users accessing your service.
 
+The client IP is taken from Echo's `c.RealIP()`. Since Echo v4.16.6, forwarding headers such as `X-Forwarded-For` are ignored unless you configure an `IPExtractor`, so if your API sits behind a reverse proxy or load balancer, set one to log the real client IP rather than the proxy's.
+
+```go
+e.IPExtractor = echo.ExtractIPFromXFFHeader()
+```
+
 This behaviour can be controlled through a privacy level defined in the configuration of the API middleware. There are three privacy levels to choose from 0 (default) to a maximum of 2. A privacy level of 1 will disable IP address storing, and a value of 2 will also disable location inference.
 
 Privacy Levels:

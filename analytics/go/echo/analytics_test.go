@@ -313,34 +313,39 @@ func TestEchoNewConfig(t *testing.T) {
 	}
 }
 
+// The middleware logs c.RealIP(), so the client IP follows the app's Echo
+// IPExtractor. Without one, Echo ignores client-controlled forwarding headers
+// and uses the peer address.
 func TestEchoRealIPExtraction(t *testing.T) {
-	config := NewConfig()
-	e, mockServer, client := setupEchoTest(t, config)
+	for _, tc := range []struct {
+		name      string
+		extractor echo.IPExtractor
+		expected  string
+	}{
+		{"no extractor uses the peer address", nil, "192.168.1.1"},
+		{"X-Real-IP extractor behind a trusted proxy", echo.ExtractIPFromRealIPHeader(), "10.10.10.10"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, mockServer, client := setupEchoTest(t, NewConfig())
+			e.IPExtractor = tc.extractor
 
-	// Create a test request with various IP headers
-	req := httptest.NewRequest(http.MethodGet, "/test-path", nil)
-	req.Header.Set("X-Real-IP", "10.10.10.10")
-	req.Header.Set("X-Forwarded-For", "20.20.20.20, 30.30.30.30")
-	req.RemoteAddr = "192.168.1.1:12345"
-	rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/test-path", nil)
+			req.Header.Set("X-Real-IP", "10.10.10.10")
+			req.Header.Set("X-Forwarded-For", "20.20.20.20, 30.30.30.30")
+			req.RemoteAddr = "192.168.1.1:12345"
+			e.ServeHTTP(httptest.NewRecorder(), req)
 
-	// Serve the request
-	e.ServeHTTP(rec, req)
+			// Flush the buffered request; Shutdown blocks until the upload completes.
+			client.Shutdown()
 
-	// Flush the buffered request; Shutdown blocks until the upload completes.
-	client.Shutdown()
-
-	// Check IP extraction based on Echo's RealIP implementation
-	requests := mockServer.GetRequests()
-	if len(requests) != 1 {
-		t.Fatalf("Expected 1 logged request, got %d", len(requests))
-	}
-
-	// Echo's RealIP prioritizes X-Forwarded-For (first hop) over X-Real-IP.
-	req_data := requests[0]
-	expectedIP := "20.20.20.20" // first entry of X-Forwarded-For
-	if req_data.IPAddress != expectedIP {
-		t.Errorf("Expected IP '%s', got '%s'", expectedIP, req_data.IPAddress)
+			requests := mockServer.GetRequests()
+			if len(requests) != 1 {
+				t.Fatalf("Expected 1 logged request, got %d", len(requests))
+			}
+			if got := requests[0].IPAddress; got != tc.expected {
+				t.Errorf("Expected IP '%s', got '%s'", tc.expected, got)
+			}
+		})
 	}
 }
 
