@@ -1,9 +1,13 @@
-import { replaceState } from '$app/navigation';
+import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
-/** Sets (or deletes, for null) each param, then replaces the history entry once. */
+/**
+ * Sets (or deletes, for null) each param, then replaces the history entry once.
+ * Builds from location.href, not page.url: a shallow navigation leaves page.url
+ * at the original URL, so starting from it would drop params set earlier.
+ */
 export function setParams(params: Record<string, string | null>) {
-	const url = new URL(page.url.href);
+	const url = new URL(location.href);
 	for (const [key, value] of Object.entries(params)) {
 		if (value === null) {
 			url.searchParams.delete(key);
@@ -11,7 +15,7 @@ export function setParams(params: Record<string, string | null>) {
 			url.searchParams.set(key, value);
 		}
 	}
-	replaceState(url, page.state);
+	goto(url, { state: page.state, shallow: true, replace: true });
 }
 
 export function setParam(param: string, value: string | null) {

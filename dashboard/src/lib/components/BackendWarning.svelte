@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrustedBackendOrigin } from '#lib/url.js';
-	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 
 	// The non-default backend origin selected by ?source=, or null when trusted.
@@ -31,7 +30,7 @@
 	}
 
 	function useDefault() {
-		const url = new URL(page.url.href);
+		const url = new URL(location.href);
 		url.searchParams.delete('source');
 		goto(url.pathname + url.search + url.hash);
 	}
