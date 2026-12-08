@@ -1,38 +1,26 @@
-# sv
+# Dashboard
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
-
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```bash
-# create a new project in the current directory
-npx sv create
-
-# create a new project in my-app
-npx sv create my-app
-```
+The API Analytics dashboard, built with SvelteKit 3 and Svelte 5. Dependencies are managed with pnpm.
 
 ## Developing
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+```bash
+pnpm install
+pnpm dev
+```
+
+## Checks
 
 ```bash
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+pnpm check   # svelte-check type checking
+pnpm lint    # prettier and eslint
 ```
 
 ## Building
 
-To create a production version of your app:
-
 ```bash
-npm run build
+pnpm build                # adapter-auto, for the hosted deploy
+ADAPTER=node pnpm build   # standalone Node server (`node build`), used by the Dockerfile
 ```
 
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+Set `SERVER_URL` at build time to point a self-hosted dashboard at your own backend.

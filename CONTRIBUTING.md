@@ -32,12 +32,12 @@ Each middleware package lives under `analytics/<language>/<framework>`. When add
 
 ## Dashboard
 
-The dashboard is built with SvelteKit 2 and Svelte 5. To run it locally:
+The dashboard is built with SvelteKit 3 and Svelte 5, and uses pnpm. To run it locally:
 
 ```bash
 cd dashboard
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 ## Reporting Issues
