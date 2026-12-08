@@ -188,7 +188,7 @@ function countPrevUsers(previous: RequestsData): number {
 	const users = new Set<string>();
 	for (let i = 0; i < previous.length; i++) {
 		const row = previous[i];
-		const uid = row[ColumnIndex.IPAddress] ?? row[ColumnIndex.UserID]?.toString() ?? '';
+		const uid = row[ColumnIndex.IPAddress] || row[ColumnIndex.UserID]?.toString() || '';
 		if (uid) users.add(uid);
 	}
 	return users.size;
@@ -300,7 +300,9 @@ export function aggregate(
 		const responseTime = row[ColumnIndex.ResponseTime];
 		const uaId = row[ColumnIndex.UserAgent];
 		const method = row[ColumnIndex.Method];
-		const userID = ipAddress ?? customUserID?.toString() ?? '';
+		// The server sends a missing IP (privacy levels 1 and 2) as an empty string, not
+		// null, so fall back with || or such users would never be counted.
+		const userID = ipAddress || customUserID?.toString() || '';
 		const isSuccessful = statusSuccessful(status);
 
 		// 1. Request buckets (time-based). Clamp both ends: a row can sit just
