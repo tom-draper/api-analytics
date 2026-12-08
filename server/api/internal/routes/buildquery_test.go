@@ -21,8 +21,11 @@ func mustDate(t *testing.T, s string) time.Time {
 func TestBuildDataFetchQueryBase(t *testing.T) {
 	query, args := buildDataFetchQuery(testKey, DataFetchQueries{page: 1})
 
-	if !strings.Contains(query, "WHERE api_key = $1") {
+	if !strings.Contains(query, "WHERE r.api_key = $1") {
 		t.Errorf("query missing api_key clause:\n%s", query)
+	}
+	if !strings.Contains(query, "LEFT JOIN user_agents") {
+		t.Errorf("rows without a user agent must not be dropped by an inner join:\n%s", query)
 	}
 	if !strings.HasSuffix(query, "ORDER BY r.created_at, r.request_id LIMIT $2 OFFSET $3;") {
 		t.Errorf("unexpected tail:\n%s", query)
