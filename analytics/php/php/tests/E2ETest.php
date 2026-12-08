@@ -27,27 +27,37 @@ class E2ETest extends TestCase
         // Use reflection to access the private client and extract payload
         $analyticsReflection = new ReflectionClass($analytics);
         $clientProperty = $analyticsReflection->getProperty('client');
-        $clientProperty->setAccessible(true);
+        if (PHP_VERSION_ID < 80100) {
+            $clientProperty->setAccessible(true); // no-op since 8.1, deprecated in 8.5
+        }
         $client = $clientProperty->getValue($analytics);
 
         $clientReflection = new ReflectionClass($client);
 
         // Get requests buffer
         $requestsProperty = $clientReflection->getProperty('requests');
-        $requestsProperty->setAccessible(true);
+        if (PHP_VERSION_ID < 80100) {
+            $requestsProperty->setAccessible(true); // no-op since 8.1, deprecated in 8.5
+        }
         $requests = $requestsProperty->getValue($client);
 
         // Get other properties
         $apiKeyProperty = $clientReflection->getProperty('apiKey');
-        $apiKeyProperty->setAccessible(true);
+        if (PHP_VERSION_ID < 80100) {
+            $apiKeyProperty->setAccessible(true); // no-op since 8.1, deprecated in 8.5
+        }
         $apiKey = $apiKeyProperty->getValue($client);
 
         $frameworkProperty = $clientReflection->getProperty('framework');
-        $frameworkProperty->setAccessible(true);
+        if (PHP_VERSION_ID < 80100) {
+            $frameworkProperty->setAccessible(true); // no-op since 8.1, deprecated in 8.5
+        }
         $framework = $frameworkProperty->getValue($client);
 
         $configProperty = $clientReflection->getProperty('config');
-        $configProperty->setAccessible(true);
+        if (PHP_VERSION_ID < 80100) {
+            $configProperty->setAccessible(true); // no-op since 8.1, deprecated in 8.5
+        }
         $config = $configProperty->getValue($client);
 
         // Build the payload exactly as Client::postRequests would

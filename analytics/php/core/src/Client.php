@@ -184,7 +184,11 @@ class Client
         ]);
 
         curl_exec($ch);
-        curl_close($ch);
+        // Handles are objects freed automatically since PHP 8.0, where curl_close is
+        // a no-op (deprecated in 8.5). It is only needed to free the PHP 7 resource.
+        if (PHP_VERSION_ID < 80000) {
+            curl_close($ch);
+        }
     }
 
     private function sendWithFileGetContents(string $url, string $json): void
