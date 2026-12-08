@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { renderPlot, type PlotlyDiv } from '$lib/plotly';
+	import { renderPlot, type PlotlyDiv } from '#lib/plotly.js';
 
 	let { data, layout }: { data: object[]; layout: object } = $props();
 	let plotDiv = $state<PlotlyDiv | undefined>(undefined);

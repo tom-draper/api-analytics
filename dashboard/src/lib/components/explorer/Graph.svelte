@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ColumnIndex } from '$lib/consts';
-	import type { PlotlyDiv } from '$lib/plotly';
+	import { ColumnIndex } from '#lib/consts.js';
+	import type { PlotlyDiv } from '#lib/plotly.js';
 
 	function getPlotLayout() {
 		return {

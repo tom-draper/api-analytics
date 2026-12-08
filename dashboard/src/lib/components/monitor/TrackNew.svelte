@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { NotificationState } from '$lib/notification';
-	import { getServerURL } from '$lib/url';
-	import Dropdown from '$components/dashboard/Dropdown.svelte';
+	import type { NotificationState } from '#lib/notification.js';
+	import { getServerURL } from '#lib/url.js';
+	import Dropdown from '#components/dashboard/Dropdown.svelte';
 
 	function triggerNotificationMessage(
 		message: string,

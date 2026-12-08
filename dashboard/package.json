@@ -3,6 +3,10 @@
 	"private": true,
 	"version": "0.2.0",
 	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*",
+		"#components/*": "./src/lib/components/*"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -16,9 +20,9 @@
 	"devDependencies": {
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
-		"@sveltejs/adapter-auto": "^7.0.1",
-		"@sveltejs/adapter-node": "^5.5.8",
-		"@sveltejs/kit": "^2.70.4",
+		"@sveltejs/adapter-auto": "^9.0.0",
+		"@sveltejs/adapter-node": "^6.0.7",
+		"@sveltejs/kit": "^3.5.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.3",
 		"@tailwindcss/postcss": "^4.3.5",
 		"@tailwindcss/vite": "^4.3.5",

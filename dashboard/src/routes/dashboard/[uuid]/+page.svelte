@@ -1,37 +1,37 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import Requests from '$components/dashboard/Requests.svelte';
-	import Logo from '$components/dashboard/Logo.svelte';
-	import ResponseTimes from '$components/dashboard/ResponseTimes.svelte';
-	import Users from '$components/dashboard/Users.svelte';
-	import Endpoints from '$components/dashboard/endpoints/Endpoints.svelte';
-	import SuccessRate from '$components/dashboard/SuccessRate.svelte';
-	import Activity from '$components/dashboard/activity/Activity.svelte';
-	import Versions from '$components/dashboard/Versions.svelte';
-	import UsageTime from '$components/dashboard/UsageTime.svelte';
-	import DaysOfWeek from '$components/dashboard/DaysOfWeek.svelte';
-	import Locations from '$components/dashboard/Locations.svelte';
-	import Device from '$components/dashboard/device/Device.svelte';
-	import { dateInPeriod } from '$lib/period';
-	import generateDemoData from '$lib/demo';
-	import formatUUID from '$lib/uuid';
-	import Settings from '$components/dashboard/Settings.svelte';
-	import { parseSettingsFromURL } from '$lib/settings';
-	import type { NotificationState } from '$lib/notification';
-	import Notification from '$components/dashboard/Notification.svelte';
-	import exportCSV from '$lib/exportData';
-	import { ColumnIndex, columns, loadingMessages } from '$lib/consts';
-	import Error from '$components/Error.svelte';
-	import TopUsers from '$components/dashboard/TopUsers.svelte';
-	import { fetchPage, fetchPageRaw, hasMorePages } from '$lib/fetchRequests';
-	import Navigation from '$components/dashboard/Navigation.svelte';
-	import { dataStore } from '$lib/dataStore';
-	import Referrers from '$components/dashboard/Referrers.svelte';
-	import Loading from '$components/Loading.svelte';
+	import Requests from '#components/dashboard/Requests.svelte';
+	import Logo from '#components/dashboard/Logo.svelte';
+	import ResponseTimes from '#components/dashboard/ResponseTimes.svelte';
+	import Users from '#components/dashboard/Users.svelte';
+	import Endpoints from '#components/dashboard/endpoints/Endpoints.svelte';
+	import SuccessRate from '#components/dashboard/SuccessRate.svelte';
+	import Activity from '#components/dashboard/activity/Activity.svelte';
+	import Versions from '#components/dashboard/Versions.svelte';
+	import UsageTime from '#components/dashboard/UsageTime.svelte';
+	import DaysOfWeek from '#components/dashboard/DaysOfWeek.svelte';
+	import Locations from '#components/dashboard/Locations.svelte';
+	import Device from '#components/dashboard/device/Device.svelte';
+	import { dateInPeriod } from '#lib/period.js';
+	import generateDemoData from '#lib/demo.js';
+	import formatUUID from '#lib/uuid.js';
+	import Settings from '#components/dashboard/Settings.svelte';
+	import { parseSettingsFromURL } from '#lib/settings.js';
+	import type { NotificationState } from '#lib/notification.js';
+	import Notification from '#components/dashboard/Notification.svelte';
+	import exportCSV from '#lib/exportData.js';
+	import { ColumnIndex, columns, loadingMessages } from '#lib/consts.js';
+	import Error from '#components/Error.svelte';
+	import TopUsers from '#components/dashboard/TopUsers.svelte';
+	import { fetchPage, fetchPageRaw, hasMorePages } from '#lib/fetchRequests.js';
+	import Navigation from '#components/dashboard/Navigation.svelte';
+	import { dataStore } from '#lib/dataStore.js';
+	import Referrers from '#components/dashboard/Referrers.svelte';
+	import Loading from '#components/Loading.svelte';
 	import { get } from 'svelte/store';
 	import { untrack } from 'svelte';
-	import type { AggregatedData } from '$lib/aggregate';
+	import type { AggregatedData } from '#lib/aggregate.js';
 
 	const userID = formatUUID(page.params.uuid ?? '');
 
@@ -174,7 +174,7 @@
 	}
 
 	onMount(() => {
-		const w = new Worker(new URL('$lib/dashboardWorker.ts', import.meta.url), {
+		const w = new Worker(new URL('../../../lib/dashboardWorker.ts', import.meta.url), {
 			type: 'module'
 		});
 		w.onmessage = (e) => {

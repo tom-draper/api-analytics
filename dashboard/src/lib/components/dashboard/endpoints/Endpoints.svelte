@@ -1,8 +1,8 @@
 <script lang="ts">
 	import EndpointList from './EndpointList.svelte';
 	import EndpointFilter from './EndpointFilter.svelte';
-	import { setParam, setParamNoReplace } from '$lib/params';
-	import { type Endpoint, type EndpointFilterType, statusMatchesFilter } from '$lib/endpoints';
+	import { setParams } from '#lib/params.js';
+	import { type Endpoint, type EndpointFilterType, statusMatchesFilter } from '#lib/endpoints.js';
 
 	type EndpointFreq = { [key: string]: { path: string; status: number; count: number } };
 
@@ -20,8 +20,7 @@
 	}
 
 	function updateUrlParams(path: string | null, status: number | null): void {
-		setParamNoReplace('path', path);
-		setParam('status', status !== null ? status.toString() : null);
+		setParams({ path, status: status !== null ? status.toString() : null });
 	}
 
 	function handleEndpointSelection(path: string | null, status: number | null): void {

@@ -1,21 +1,21 @@
 import { replaceState } from '$app/navigation';
 import { page } from '$app/state';
 
-export function setParam(param: string, value: string | null) {
-	if (value === null) {
-		page.url.searchParams.delete(param);
-	} else {
-		page.url.searchParams.set(param, value);
+/** Sets (or deletes, for null) each param, then replaces the history entry once. */
+export function setParams(params: Record<string, string | null>) {
+	const url = new URL(page.url.href);
+	for (const [key, value] of Object.entries(params)) {
+		if (value === null) {
+			url.searchParams.delete(key);
+		} else {
+			url.searchParams.set(key, value);
+		}
 	}
-	replaceState(page.url, page.state);
+	replaceState(url, page.state);
 }
 
-export function setParamNoReplace(param: string, value: string | null) {
-	if (value === null) {
-		page.url.searchParams.delete(param);
-	} else {
-		page.url.searchParams.set(param, value);
-	}
+export function setParam(param: string, value: string | null) {
+	setParams({ [param]: value });
 }
 
 /**

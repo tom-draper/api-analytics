@@ -1,5 +1,5 @@
 import { codeToHtml } from 'shiki';
-import faq from '$lib/faq';
+import faq from '#lib/faq.js';
 
 const opts = {
 	theme: 'one-dark-pro' as const,

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { DashboardSettings } from '$lib/settings';
+	import type { DashboardSettings } from '#lib/settings.js';
 	import Dropdown from './Dropdown.svelte';
-	import { type Period, periodDisplay } from '$lib/period';
-	import { setParam } from '$lib/params';
+	import { type Period, periodDisplay } from '#lib/period.js';
+	import { setParam } from '#lib/params.js';
 
 	const timePeriods: Period[] = ['24 hours', 'week', 'month', '6 months', 'year', 'all time'];
 

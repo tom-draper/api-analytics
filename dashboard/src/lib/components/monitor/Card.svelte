@@ -1,8 +1,8 @@
 <script lang="ts">
 	import ResponseTime from './ResponseTime.svelte';
-	import { periodToMarkers, type MonitorPeriod } from '$lib/period';
-	import type { NotificationState } from '$lib/notification';
-	import { getServerURL } from '$lib/url';
+	import { periodToMarkers, type MonitorPeriod } from '#lib/period.js';
+	import type { NotificationState } from '#lib/notification.js';
+	import { getServerURL } from '#lib/url.js';
 
 	function triggerNotificationMessage(
 		message: string,

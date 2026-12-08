@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Lightning from '$components/Lightning.svelte';
+	import Lightning from '#components/Lightning.svelte';
 
 	let {
 		title,

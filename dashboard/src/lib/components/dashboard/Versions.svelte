@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { graphColors } from '$lib/consts';
-	import { renderDonut, type PlotlyDiv } from '$lib/plotly';
-	import { toggleParam } from '$lib/params';
+	import { graphColors } from '#lib/consts.js';
+	import { renderDonut, type PlotlyDiv } from '#lib/plotly.js';
+	import { toggleParam } from '#lib/params.js';
 	import { untrack } from 'svelte';
 
 	let {

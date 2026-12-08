@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { NotificationState } from '$lib/notification';
+	import type { NotificationState } from '#lib/notification.js';
 
 	let { state }: { state: NotificationState } = $props();
 </script>

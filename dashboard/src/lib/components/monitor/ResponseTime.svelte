@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { periodToMarkers, type MonitorPeriod } from '$lib/period';
-	import type { PlotlyDiv } from '$lib/plotly';
+	import { periodToMarkers, type MonitorPeriod } from '#lib/period.js';
+	import type { PlotlyDiv } from '#lib/plotly.js';
 
 	function getPlotLayout() {
 		return {

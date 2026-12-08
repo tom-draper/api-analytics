@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { renderPlot, type PlotlyDiv } from '$lib/plotly';
+	import { renderPlot, type PlotlyDiv } from '#lib/plotly.js';
 
 	function getPlotLayout(range: [number, number]) {
 		return {

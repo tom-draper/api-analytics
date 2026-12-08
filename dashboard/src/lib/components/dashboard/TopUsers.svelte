@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { formatUserID, formatDisplayUserID, userTargeted } from '$lib/user';
-	import { setParam, setParamNoReplace } from '$lib/params';
-	import type { TopUserData } from '$lib/aggregate';
+	import { formatUserID, formatDisplayUserID, userTargeted } from '#lib/user.js';
+	import { setParam, setParams } from '#lib/params.js';
+	import type { TopUserData } from '#lib/aggregate.js';
 
 	type Locations = { [location: string]: number };
 
@@ -50,8 +50,7 @@
 	}
 
 	function setUserParams(ipAddress: string | null, userID: string | null) {
-		setParamNoReplace('ipAddress', ipAddress);
-		setParam('userID', userID);
+		setParams({ ipAddress, userID });
 	}
 
 	function setIPAddressParam(ipAddress: string | null) {

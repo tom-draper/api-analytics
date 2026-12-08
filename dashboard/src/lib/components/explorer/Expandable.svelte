@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type Filter } from '$lib/filter';
+	import { type Filter } from '#lib/filter.js';
 	import type { Component } from 'svelte';
 
 	let {

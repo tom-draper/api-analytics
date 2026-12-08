@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { ColumnIndex } from '$lib/consts';
-	import { daysBetween, toDay } from '$lib/date';
-	import { type Filter } from '$lib/filter';
+	import { ColumnIndex } from '#lib/consts.js';
+	import { daysBetween, toDay } from '#lib/date.js';
+	import { type Filter } from '#lib/filter.js';
 	import RangeSlider from 'svelte-range-slider-pips';
 
 	let { filter = $bindable(), data = $bindable() }: { filter: Filter; data: DashboardData } =

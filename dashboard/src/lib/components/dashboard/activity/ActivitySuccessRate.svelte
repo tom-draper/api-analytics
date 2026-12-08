@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { type Period } from '$lib/period';
-	import type { ActivityBucket } from '$lib/aggregate';
-	import { bucketRange } from '$lib/plotly';
+	import { type Period } from '#lib/period.js';
+	import type { ActivityBucket } from '#lib/aggregate.js';
+	import { bucketRange } from '#lib/plotly.js';
 
 	type Cell = { value: number; date: number; requestCount: number };
 

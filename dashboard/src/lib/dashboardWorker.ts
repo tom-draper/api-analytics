@@ -1,8 +1,8 @@
 /// <reference lib="webworker" />
-import { getPeriodData, getHostnames } from '$lib/periodFilter';
-import { aggregate } from '$lib/aggregate';
-import { ColumnIndex } from '$lib/consts';
-import type { DashboardSettings } from '$lib/settings';
+import { getPeriodData, getHostnames } from '#lib/periodFilter.js';
+import { aggregate } from '#lib/aggregate.js';
+import { ColumnIndex } from '#lib/consts.js';
+import type { DashboardSettings } from '#lib/settings.js';
 
 type WorkerMessage =
 	| { type: 'init'; requests: RequestsData; userAgents: UserAgents; settings: DashboardSettings }

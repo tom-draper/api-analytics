@@ -1,6 +1,6 @@
 import { codeToHtml } from 'shiki';
-import { dev } from '$app/environment';
-import frameworkExamples, { frameworkLanguages } from '$lib/framework';
+import { dev } from '$app/env';
+import frameworkExamples, { frameworkLanguages } from '#lib/framework.js';
 
 export async function load({ request }) {
 	const host = request.headers.get('host') ?? '';

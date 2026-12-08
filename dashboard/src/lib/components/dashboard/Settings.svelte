@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { DashboardSettings } from '$lib/settings';
-	import { periodDisplay } from '$lib/period';
-	import { formatDisplayUserID } from '$lib/user';
+	import type { DashboardSettings } from '#lib/settings.js';
+	import { periodDisplay } from '#lib/period.js';
+	import { formatDisplayUserID } from '#lib/user.js';
 	import List from './List.svelte';
 
 	function toggleDisable404() {

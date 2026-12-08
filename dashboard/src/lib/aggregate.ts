@@ -1,7 +1,7 @@
-import { ColumnIndex, methodMap, topListLimit } from '$lib/consts';
-import { periodToDays, type Period } from '$lib/period';
-import { statusSuccessful } from '$lib/status';
-import type { DashboardSettings } from '$lib/settings';
+import { ColumnIndex, methodMap, topListLimit } from '#lib/consts.js';
+import { periodToDays, type Period } from '#lib/period.js';
+import { statusSuccessful } from '#lib/status.js';
+import type { DashboardSettings } from '#lib/settings.js';
 
 export type ActivityBucket = {
 	date: number;

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Lightning from '$components/Lightning.svelte';
-	import { defaultFilter, type Filter } from '$lib/filter';
+	import Lightning from '#components/Lightning.svelte';
+	import { defaultFilter, type Filter } from '#lib/filter.js';
 	import Expandable from '../Expandable.svelte';
 	import Status from './filters/Status.svelte';
 	import Timespan from './filters/Timespan.svelte';

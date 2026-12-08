@@ -1,4 +1,4 @@
-import { getServerURL } from '$lib/url';
+import { getServerURL } from '#lib/url.js';
 
 export type PageBody = {
 	requests: any[];

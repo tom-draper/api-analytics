@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ColumnIndex, methodMap } from '$lib/consts';
-	import { statusBad, statusError, statusSuccess } from '$lib/status';
+	import { ColumnIndex, methodMap } from '#lib/consts.js';
+	import { statusBad, statusError, statusSuccess } from '#lib/status.js';
 
 	type Nullable<T extends any[]> = { [K in keyof T]: T[K] | null };
 	type Page = Nullable<RequestsData[number]>[];

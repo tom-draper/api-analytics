@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toggleParam } from '$lib/params';
+	import { toggleParam } from '#lib/params.js';
 
 	// getDay() order: 0=Sun, 1=Mon, ..., 6=Sat
 	// Display order: Mon–Sun

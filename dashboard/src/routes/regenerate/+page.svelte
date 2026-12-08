@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { getServerURL } from '$lib/url';
-	import { formatPath } from '$lib/path';
+	import { getServerURL } from '#lib/url.js';
+	import { formatPath } from '#lib/path.js';
 	import { page } from '$app/state';
-	import Lightning from '$components/Lightning.svelte';
+	import Lightning from '#components/Lightning.svelte';
 
 	type State = 'idle' | 'loading' | 'error';
 

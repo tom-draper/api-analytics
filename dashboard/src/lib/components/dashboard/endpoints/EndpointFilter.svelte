@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { EndpointFilterType } from '$lib/endpoints';
+	import type { EndpointFilterType } from '#lib/endpoints.js';
 
 	function setFilter(value: EndpointFilterType): void {
 		filterChange?.(value);

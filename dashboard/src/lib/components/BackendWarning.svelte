@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrustedBackendOrigin } from '$lib/url';
+	import { untrustedBackendOrigin } from '#lib/url.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 
@@ -31,7 +31,7 @@
 	}
 
 	function useDefault() {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.delete('source');
 		goto(url.pathname + url.search + url.hash);
 	}

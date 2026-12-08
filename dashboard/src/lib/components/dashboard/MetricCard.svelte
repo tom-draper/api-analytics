@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { renderPlot, sparklineData, sparklineLayout, type PlotlyDiv } from '$lib/plotly';
-	import { getPercentageChange } from '$lib/utils';
+	import { renderPlot, sparklineData, sparklineLayout, type PlotlyDiv } from '#lib/plotly.js';
+	import { getPercentageChange } from '#lib/utils.js';
 
 	let {
 		title,

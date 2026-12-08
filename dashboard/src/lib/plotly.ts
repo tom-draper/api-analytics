@@ -1,4 +1,4 @@
-import { periodToDays, type Period } from '$lib/period';
+import { periodToDays, type Period } from '#lib/period.js';
 
 const config = { responsive: true, showSendToCloud: false, displayModeBar: false };
 

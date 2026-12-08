@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Endpoint } from '$lib/endpoints';
-	import { statusSuccess, statusRedirect, statusBad, statusError } from '$lib/status';
+	import type { Endpoint } from '#lib/endpoints.js';
+	import { statusSuccess, statusRedirect, statusBad, statusError } from '#lib/status.js';
 
 	function handleSelect(path: string, status: number): void {
 		selectEndpoint?.(path, status);

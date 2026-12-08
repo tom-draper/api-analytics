@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { getServerURL } from '$lib/url';
-	import Lightning from '$components/Lightning.svelte';
+	import { getServerURL } from '#lib/url.js';
+	import Lightning from '#components/Lightning.svelte';
 
 	type State = 'generate' | 'loading' | 'copy' | 'copied' | 'error';
 

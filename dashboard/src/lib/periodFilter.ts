@@ -1,8 +1,8 @@
-import { ColumnIndex } from '$lib/consts';
-import { periodToDays } from '$lib/period';
-import type { DashboardSettings } from '$lib/settings';
-import { userTargeted } from '$lib/user';
-import { clientCandidates, deviceCandidates, osCandidates, matchLabel } from '$lib/device';
+import { ColumnIndex } from '#lib/consts.js';
+import { periodToDays } from '#lib/period.js';
+import type { DashboardSettings } from '#lib/settings.js';
+import { userTargeted } from '#lib/user.js';
+import { clientCandidates, deviceCandidates, osCandidates, matchLabel } from '#lib/device.js';
 
 function lowerBound(data: RequestsData, targetMs: number): number {
 	let lo = 0;

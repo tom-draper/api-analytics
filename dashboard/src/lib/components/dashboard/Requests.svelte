@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { type Period } from '$lib/period';
-	import { countPerHour } from '$lib/utils';
+	import { type Period } from '#lib/period.js';
+	import { countPerHour } from '#lib/utils.js';
 	import MetricCard from './MetricCard.svelte';
 
 	let {

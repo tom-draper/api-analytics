@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Period } from '$lib/period';
-	import type { ActivityBucket } from '$lib/aggregate';
+	import type { Period } from '#lib/period.js';
+	import type { ActivityBucket } from '#lib/aggregate.js';
 	import ActivityRequests from './ActivityRequests.svelte';
 	import ActivityResponseTimes from './ActivityResponseTimes.svelte';
 	import ActivitySuccessRate from './ActivitySuccessRate.svelte';

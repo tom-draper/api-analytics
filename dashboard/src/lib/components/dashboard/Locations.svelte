@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { toggleParam } from '$lib/params';
-	import type { LocationBar } from '$lib/aggregate';
+	import { toggleParam } from '#lib/params.js';
+	import type { LocationBar } from '#lib/aggregate.js';
 
 	function getFlagEmoji(countryCode: string) {
 		const codePoints = countryCode

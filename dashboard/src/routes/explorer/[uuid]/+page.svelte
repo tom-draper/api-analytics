@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import formatUUID from '$lib/uuid';
-	import { ColumnIndex } from '$lib/consts';
-	import { getServerURL } from '$lib/url';
-	import { fetchPageRaw, hasMorePages } from '$lib/fetchRequests';
-	import { dataStore } from '$lib/dataStore';
-	import Navigation from '$components/explorer/navigation/Navigation.svelte';
-	import Viewer from '$components/explorer/Viewer.svelte';
-	import { statusBad, statusError, statusRedirect, statusSuccess } from '$lib/status';
-	import { defaultFilter, type Filter } from '$lib/filter';
-	import { nextDay, toDay } from '$lib/date';
+	import formatUUID from '#lib/uuid.js';
+	import { ColumnIndex } from '#lib/consts.js';
+	import { getServerURL } from '#lib/url.js';
+	import { fetchPageRaw, hasMorePages } from '#lib/fetchRequests.js';
+	import { dataStore } from '#lib/dataStore.js';
+	import Navigation from '#components/explorer/navigation/Navigation.svelte';
+	import Viewer from '#components/explorer/Viewer.svelte';
+	import { statusBad, statusError, statusRedirect, statusSuccess } from '#lib/status.js';
+	import { defaultFilter, type Filter } from '#lib/filter.js';
+	import { nextDay, toDay } from '#lib/date.js';
 
 	const userID = formatUUID(page.params.uuid ?? '');
 
@@ -84,7 +84,7 @@
 	// }
 	async function getDemoData() {
 		return new Promise<DashboardData>((resolve) => {
-			const worker = new Worker(new URL('$lib/worker.ts', import.meta.url), {
+			const worker = new Worker(new URL('../../../lib/worker.ts', import.meta.url), {
 				type: 'module'
 			});
 

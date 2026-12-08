@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
-	import Footer from '$components/Footer.svelte';
-	import BackendWarning from '$components/BackendWarning.svelte';
+	import Footer from '#components/Footer.svelte';
+	import BackendWarning from '#components/BackendWarning.svelte';
 	import { page } from '$app/state';
 	let { children } = $props();
 

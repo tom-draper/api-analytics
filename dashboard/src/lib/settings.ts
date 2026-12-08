@@ -26,7 +26,7 @@ export type DashboardSettings = {
 	ignoreParams: boolean;
 };
 
-export function parseSettingsFromURL(searchParams: URLSearchParams): DashboardSettings {
+export function parseSettingsFromURL(searchParams: Pick<URLSearchParams, 'get' | 'has'>): DashboardSettings {
 	const settings = initSettings();
 
 	const period = searchParams.get('period');

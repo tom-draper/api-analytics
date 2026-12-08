@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { renderPlot, type PlotlyDiv } from '$lib/plotly';
-	import { toggleParam } from '$lib/params';
+	import { renderPlot, type PlotlyDiv } from '#lib/plotly.js';
+	import { toggleParam } from '#lib/params.js';
 	import { untrack } from 'svelte';
 
 	function getPlotLayout() {

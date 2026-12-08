@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import animate from '$lib/animate';
-	import { formatPath } from '$lib/path';
+	import animate from '#lib/animate.js';
+	import { formatPath } from '#lib/path.js';
 	import { page } from '$app/state';
 
 	const params = $derived(page.url.searchParams.toString());

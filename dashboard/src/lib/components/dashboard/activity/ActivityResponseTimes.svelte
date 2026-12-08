@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { type Period } from '$lib/period';
-	import type { ActivityBucket } from '$lib/aggregate';
-	import { activityLayout, bucketRange } from '$lib/plotly';
+	import { type Period } from '#lib/period.js';
+	import type { ActivityBucket } from '#lib/aggregate.js';
+	import { activityLayout, bucketRange } from '#lib/plotly.js';
 	import PlotChart from '../PlotChart.svelte';
 
 	function bars(buckets: ActivityBucket[], period: Period) {

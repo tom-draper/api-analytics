@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import Card from '$components/monitor/Card.svelte';
-	import TrackNew from '$components/monitor/TrackNew.svelte';
-	import Notification from '$components/dashboard/Notification.svelte';
-	import formatUUID from '$lib/uuid';
-	import type { NotificationState } from '$lib/notification';
-	import { getServerURL } from '$lib/url';
+	import Card from '#components/monitor/Card.svelte';
+	import TrackNew from '#components/monitor/TrackNew.svelte';
+	import Notification from '#components/dashboard/Notification.svelte';
+	import formatUUID from '#lib/uuid.js';
+	import type { NotificationState } from '#lib/notification.js';
+	import { getServerURL } from '#lib/url.js';
 	import { page } from '$app/state';
-	import Lightning from '$components/Lightning.svelte';
-	import type { MonitorPeriod } from '$lib/period';
+	import Lightning from '#components/Lightning.svelte';
+	import type { MonitorPeriod } from '#lib/period.js';
 
 	const userID = formatUUID(page.params.uuid ?? '');
 

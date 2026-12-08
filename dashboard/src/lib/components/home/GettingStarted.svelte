@@ -1,5 +1,5 @@
 <script lang="ts">
-	import frameworkExamples from '$lib/framework';
+	import frameworkExamples from '#lib/framework.js';
 
 	type Language = 'python' | 'javascript' | 'go' | 'rust' | 'ruby' | 'csharp' | 'php';
 	type Framework =

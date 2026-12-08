@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { toggleParam } from '$lib/params';
-	import type { ReferrerBar } from '$lib/aggregate';
+	import { toggleParam } from '#lib/params.js';
+	import type { ReferrerBar } from '#lib/aggregate.js';
 	import BarList from './BarList.svelte';
 
 	let {

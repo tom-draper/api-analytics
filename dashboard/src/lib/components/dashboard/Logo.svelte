@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Lightning from '$components/Lightning.svelte';
-	import Loading from '$components/Loading.svelte';
+	import Lightning from '#components/Lightning.svelte';
+	import Loading from '#components/Loading.svelte';
 	const version = __APP_VERSION__;
 
 	let { loading }: { loading: boolean } = $props();

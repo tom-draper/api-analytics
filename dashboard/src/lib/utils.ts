@@ -1,4 +1,4 @@
-import { periodToDays, type Period } from '$lib/period';
+import { periodToDays, type Period } from '#lib/period.js';
 
 export function getPercentageChange(count: number, prevCount: number): number | null {
 	if (prevCount === 0) return null;

@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { dev } from '$app/environment';
-import type { Handle } from '@sveltejs/kit';
+import { dev } from '$app/env';
+import type { Handle } from '@sveltejs/kit/hooks';
 
 const HOSTED_PATHS = ['/faq', '/frequently-asked-questions', '/outages', '/privacy-policy'];
 

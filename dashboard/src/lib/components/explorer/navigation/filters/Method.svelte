@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Checkbox from '$components/explorer/navigation/Checkbox.svelte';
-	import { methodMap } from '$lib/consts';
-	import { type Filter } from '$lib/filter';
+	import Checkbox from '#components/explorer/navigation/Checkbox.svelte';
+	import { methodMap } from '#lib/consts.js';
+	import { type Filter } from '#lib/filter.js';
 
 	let { filter = $bindable() }: { filter: Filter } = $props();
 </script>

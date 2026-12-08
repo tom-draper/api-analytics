@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { renderPlot, sparklineData, sparklineLayout } from '$lib/plotly';
+	import { renderPlot, sparklineData, sparklineLayout } from '#lib/plotly.js';
 
 	let { rate, buckets }: { rate: number | null; buckets: number[] } = $props();
 	let plotDiv = $state<HTMLDivElement | undefined>(undefined);
