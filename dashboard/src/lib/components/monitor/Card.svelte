@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ResponseTime from './ResponseTime.svelte';
-	import { periodToMarkers, type MonitorPeriod } from '#lib/period.js';
+	import type { MonitorPeriod } from '#lib/period.js';
+	import { bucketPings } from '#lib/monitor.js';
 	import type { NotificationState } from '#lib/notification.js';
 	import { getServerURL } from '#lib/url.js';
 
@@ -87,69 +88,6 @@
 		}
 	}
 
-	function periodSample(data: MonitorData, period: MonitorPeriod) {
-		/* Sample ping recordings at regular intervals if number of bars fewer than 
-		total recordings the current period length */
-		let sample: RawMonitorSample[] = [];
-		switch (period) {
-			case '30d':
-				// Sample 1 in 4
-				for (let i = 0; i < data[url].length; i++) {
-					if (i % 4 === 0) {
-						sample.push(data[url][i]);
-					}
-				}
-				break;
-			case '60d':
-				// Sample 1 in 8
-				for (let i = 0; i < data[url].length; i++) {
-					if (i % 8 === 0) {
-						sample.push(data[url][i]);
-					}
-				}
-				break;
-			default:
-				sample = data[url];
-		}
-		// Ensure final sample is the most recent sample in the data for system down visual highlight
-		sample[sample.length - 1] = data[url][data[url].length - 1];
-		return sample;
-	}
-
-	function getSamples(data: MonitorData, period: MonitorPeriod) {
-		const markers = periodToMarkers(period);
-		if (!markers) {
-			return [];
-		}
-
-		const samples: Sample[] = Array.from({ length: markers }, () => ({
-			label: 'no-request',
-			responseTime: 0,
-			status: 0,
-			createdAt: null
-		}));
-
-		const sampledData = periodSample(data, period);
-		const start = markers - sampledData.length;
-
-		for (let i = 0; i < sampledData.length; i++) {
-			const createdAt = sampledData[i].created_at;
-			samples[i + start] = {
-				label: 'no-request',
-				status: sampledData[i].status,
-				responseTime: sampledData[i].response_time,
-				createdAt: createdAt === null ? null : new Date(createdAt)
-			};
-			if (sampledData[i].status >= 200 && sampledData[i].status <= 299) {
-				samples[i + start].label = 'success';
-			} else if (sampledData[i].status !== null) {
-				samples[i + start].label = 'error';
-			}
-		}
-
-		return samples;
-	}
-
 	function getCurrentStatus(samples: Sample[]) {
 		const latest = samples[samples.length - 1];
 		if (latest.label === null || latest.label === 'no-request') {
@@ -221,7 +159,7 @@
 	// If card period or url changes at any time, rebuild
 	$effect(() => {
 		if (data) {
-			const newSamples = getSamples(data, period);
+			const newSamples = bucketPings(data[url] ?? [], period);
 			const newStatus = getCurrentStatus(newSamples);
 			const newUptime = getUptime(newSamples);
 			separatedURL = separateURL(url);
@@ -244,10 +182,9 @@
 					class:red-light={currentStatus === 'error'}
 				></div>
 			</div>
-			<a href="{separatedURL.prefix}{separatedURL.body}" target="_blank" class="endpoint"
-				><span class="text-[var(--dim-text)]">{separatedURL.prefix}</span
-				>{separatedURL.body}</a
-			>
+			<a href="{separatedURL.prefix}{separatedURL.body}" target="_blank" class="endpoint">
+				<span class="text-[var(--dim-text)]">{separatedURL.prefix}</span>{separatedURL.body}
+			</a>
 			<button
 				class="delete"
 				onclick={deleteMonitor}
@@ -273,7 +210,7 @@
 				<div class="measurement {sample.label}" title={getTitle(sample)}></div>
 			{/each}
 		</div>
-		<div class="mx-[2rem] mb-4 mt-3 flex text-[0.75em] !font-semibold text-[var(--muted-text)]">
+		<div class="mx-[2rem] mt-3 mb-4 flex text-[0.75em] !font-semibold text-[var(--muted-text)]">
 			<div class="flex flex-1">
 				<div>
 					{periodTimespanLabel(period)}
