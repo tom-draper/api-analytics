@@ -4,7 +4,7 @@
 	import formatUUID from '#lib/uuid.js';
 	import { ColumnIndex } from '#lib/consts.js';
 	import { getServerURL } from '#lib/url.js';
-	import { fetchPageRaw, hasMorePages } from '#lib/fetchRequests.js';
+	import { fetchNextPage, hasMorePages } from '#lib/fetchRequests.js';
 	import { dataStore } from '#lib/dataStore.js';
 	import Navigation from '#components/explorer/navigation/Navigation.svelte';
 	import Viewer from '#components/explorer/Viewer.svelte';
@@ -43,23 +43,31 @@
 
 	async function fetchAdditionalPages() {
 		let page = 2;
-		let more: boolean;
+		let outcome: 'more' | 'done' | 'failed';
 		do {
-			more = await fetchAdditionalPage(page);
+			outcome = await fetchAdditionalPage(page);
 			page++;
-		} while (more);
+		} while (outcome === 'more');
+
+		if (outcome === 'failed') {
+			// Partial data: keep showing it, but don't cache it as complete.
+			dataStore.set(null);
+			console.error(`Failed to load request page ${page - 1}; showing partial data.`);
+		}
 	}
 
-	async function fetchAdditionalPage(page: number) {
-		const body = await fetchPageRaw(userID, page);
-		if (!body) return false;
+	async function fetchAdditionalPage(page: number): Promise<'more' | 'done' | 'failed'> {
+		const result = await fetchNextPage(userID, page);
+		if (result.kind === 'failed') return 'failed';
+		if (result.kind === 'empty') return 'done';
+		const body = result.body;
 
 		data.userAgents = { ...data.userAgents, ...body.user_agents };
 		parseDates(body.requests);
 		sortByTime(body.requests);
 		data.requests = data.requests.concat(body.requests);
 		dataStore.set(data);
-		return hasMorePages(body);
+		return hasMorePages(body) ? 'more' : 'done';
 	}
 
 	function isDemo() {

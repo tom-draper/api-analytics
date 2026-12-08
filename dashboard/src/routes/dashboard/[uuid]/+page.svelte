@@ -24,7 +24,7 @@
 	import { ColumnIndex, columns, loadingMessages } from '#lib/consts.js';
 	import Error from '#components/Error.svelte';
 	import TopUsers from '#components/dashboard/TopUsers.svelte';
-	import { fetchPage, fetchPageRaw, hasMorePages } from '#lib/fetchRequests.js';
+	import { fetchPage, fetchNextPage, hasMorePages } from '#lib/fetchRequests.js';
 	import Navigation from '#components/dashboard/Navigation.svelte';
 	import { dataStore } from '#lib/dataStore.js';
 	import Referrers from '#components/dashboard/Referrers.svelte';
@@ -54,18 +54,32 @@
 
 	async function fetchAdditionalPages() {
 		let page = 2;
-		let more: boolean;
+		let outcome: 'more' | 'done' | 'failed';
 		do {
-			more = await fetchAdditionalPage(page);
+			outcome = await fetchAdditionalPage(page);
 			page++;
-		} while (more);
+		} while (outcome === 'more');
+
+		if (outcome === 'failed') {
+			// Don't cache a partial dataset as if it were complete: a later visit
+			// should refetch rather than silently reuse it.
+			dataStore.set(null);
+			notification = {
+				message:
+					'Some requests failed to load, so totals may be incomplete. Refresh to try again.',
+				style: 'warn',
+				show: true
+			};
+		}
 
 		loading = false;
 	}
 
-	async function fetchAdditionalPage(page: number) {
-		const body = await fetchPageRaw(userID, page);
-		if (!body || !data) return false;
+	async function fetchAdditionalPage(page: number): Promise<'more' | 'done' | 'failed'> {
+		const result = await fetchNextPage(userID, page);
+		if (result.kind === 'failed') return 'failed';
+		if (result.kind === 'empty' || !data) return 'done';
+		const body = result.body;
 
 		const mostRecent = new Date(body.requests[body.requests.length - 1][ColumnIndex.CreatedAt]);
 		const inPeriod = dateInPeriod(mostRecent, settings.period);
@@ -91,7 +105,7 @@
 		}
 
 		dataStore.set(data);
-		return hasMorePages(body);
+		return hasMorePages(body) ? 'more' : 'done';
 	}
 
 	function isDemo() {

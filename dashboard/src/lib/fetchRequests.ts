@@ -20,8 +20,7 @@ export function hasMorePages(body: PageBody): boolean {
 }
 
 export type FetchResult =
-	| { ok: true; body: PageBody }
-	| { ok: false; status: number | null; message: string };
+	{ ok: true; body: PageBody } | { ok: false; status: number | null; message: string };
 
 /**
  * Fetches a single page of requests from the API. Returns a discriminated
@@ -44,12 +43,37 @@ export async function fetchPage(userID: string, page: number): Promise<FetchResu
 	}
 }
 
+export type PageOutcome =
+	| { kind: 'page'; body: PageBody }
+	| { kind: 'empty' }
+	| { kind: 'failed'; status: number | null; message: string };
+
+function isTransient(status: number | null) {
+	return status === null || status >= 500 || status === 429;
+}
+
 /**
- * Fetches a single page of requests. Returns the parsed body on success, or
- * null if the request failed or returned no data.
+ * Fetches a follow-up page, retrying transient failures (network errors, 5xx,
+ * 429) with a short backoff. Unlike a bare null, the outcome separates "no more
+ * data" from "the request failed", so callers can tell a complete load from a
+ * partial one.
  */
-export async function fetchPageRaw(userID: string, page: number): Promise<PageBody | null> {
-	const result = await fetchPage(userID, page);
-	if (!result.ok || result.body.requests.length <= 0) return null;
-	return result.body;
+export async function fetchNextPage(
+	userID: string,
+	page: number,
+	retries = 2,
+	backoffMs = 1000
+): Promise<PageOutcome> {
+	for (let attempt = 0; ; attempt++) {
+		const result = await fetchPage(userID, page);
+		if (result.ok) {
+			return result.body.requests.length > 0
+				? { kind: 'page', body: result.body }
+				: { kind: 'empty' };
+		}
+		if (attempt >= retries || !isTransient(result.status)) {
+			return { kind: 'failed', status: result.status, message: result.message };
+		}
+		await new Promise((resolve) => setTimeout(resolve, backoffMs * 2 ** attempt));
+	}
 }
