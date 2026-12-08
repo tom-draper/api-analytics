@@ -1,19 +1,19 @@
 # Pinned dependencies for this integration.
-certifi==2026.7.22
+certifi==2026.11.20
     # via
     #   direct requirements
     #   requests
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via
     #   direct requirements
     #   requests
-idna==3.20
+idna==3.21
     # via
     #   direct requirements
     #   requests
 requests==2.34.2
     # via direct requirements
-tornado==6.5.10
+tornado==6.6.2
     # via direct requirements
 urllib3==2.8.0
     # via
