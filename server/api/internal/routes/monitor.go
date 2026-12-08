@@ -317,7 +317,7 @@ func getUserPings(db *database.DB) gin.HandlerFunc {
 		rows.Close()
 
 		rows, err = db.Pool.Query(ctx,
-			"SELECT url, response_time, status, pings.created_at FROM pings INNER JOIN users ON users.api_key = pings.api_key WHERE users.user_id = $1;",
+			"SELECT url, response_time, status, pings.created_at FROM pings INNER JOIN users ON users.api_key = pings.api_key WHERE users.user_id = $1 ORDER BY pings.created_at;",
 			userID,
 		)
 		if err != nil {
