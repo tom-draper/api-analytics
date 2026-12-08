@@ -17,29 +17,29 @@
 		"@eslint/compat": "^2.1.1",
 		"@eslint/js": "^10.0.1",
 		"@sveltejs/adapter-auto": "^7.0.1",
-		"@sveltejs/adapter-node": "^5.5.7",
-		"@sveltejs/kit": "^2.70.3",
-		"@sveltejs/vite-plugin-svelte": "^7.3.1",
-		"@tailwindcss/postcss": "^4.3.3",
-		"@tailwindcss/vite": "^4.3.3",
-		"@types/node": "^26.6.4",
-		"@types/plotly.js": "^3.0.14",
-		"autoprefixer": "^10.6.1",
+		"@sveltejs/adapter-node": "^5.5.8",
+		"@sveltejs/kit": "^2.70.4",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@tailwindcss/postcss": "^4.3.5",
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/node": "^26.6.11",
+		"@types/plotly.js": "^3.0.15",
+		"autoprefixer": "^10.7.1",
 		"esbuild": "^0.28.2",
-		"eslint": "^10.11.0",
-		"eslint-config-prettier": "^10.1.8",
-		"eslint-plugin-svelte": "^3.23.0",
-		"globals": "^17.13.0",
-		"prettier": "^3.9.9",
-		"prettier-plugin-svelte": "^4.1.1",
+		"eslint": "^10.16.0",
+		"eslint-config-prettier": "^10.1.9",
+		"eslint-plugin-svelte": "^3.24.1",
+		"globals": "^17.15.0",
+		"prettier": "^3.10.2",
+		"prettier-plugin-svelte": "^4.2.0",
 		"prettier-plugin-tailwindcss": "^0.8.1",
-		"svelte": "^5.57.1",
-		"svelte-check": "^4.7.6",
+		"svelte": "^5.60.2",
+		"svelte-check": "^4.7.9",
 		"svelte-range-slider-pips": "^4.1.1",
-		"tailwindcss": "^4.3.3",
+		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
-		"typescript-eslint": "^8.71.0",
-		"vite": "^8.3.2"
+		"typescript-eslint": "^8.75.0",
+		"vite": "^8.4.2"
 	},
 	"pnpm": {
 		"overrides": {
@@ -47,7 +47,7 @@
 		}
 	},
 	"dependencies": {
-		"shiki": "^4.5.0"
+		"shiki": "^4.6.1"
 	},
 	"packageManager": "pnpm@10.30.3+sha512.c961d1e0a2d8e354ecaa5166b822516668b7f44cb5bd95122d590dd81922f606f5473b6d23ec4a5be05e7fcd18e8488d47d978bbe981872f1145d06e9a740017"
 }
