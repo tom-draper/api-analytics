@@ -161,7 +161,7 @@ func buildDataFetchQuery(apiKey string, queries DataFetchQueries) (string, []any
 
 	const pageSize = 50_000
 	offset := (queries.page - 1) * pageSize
-	query.WriteString(fmt.Sprintf(" ORDER BY created_at LIMIT $%d OFFSET $%d;", len(arguments)+1, len(arguments)+2))
+	query.WriteString(fmt.Sprintf(" ORDER BY r.created_at, r.request_id LIMIT $%d OFFSET $%d;", len(arguments)+1, len(arguments)+2))
 	arguments = append(arguments, pageSize, offset)
 
 	return query.String(), arguments

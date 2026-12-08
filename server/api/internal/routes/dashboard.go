@@ -75,7 +75,7 @@ type RequestRow struct {
 }
 
 func fetchAndFormatRequestsPage(ctx context.Context, db *database.DB, apiKey string, page, pageSize int) (requests [][11]any, userAgentIDs map[int]struct{}, count, skipped int, err error) {
-	query := "SELECT ip_address, path, hostname, user_agent_id, method, response_time, status, location, user_id, created_at, referrer FROM requests WHERE api_key = $1 ORDER BY created_at LIMIT $2 OFFSET $3;"
+	query := "SELECT ip_address, path, hostname, user_agent_id, method, response_time, status, location, user_id, created_at, referrer FROM requests WHERE api_key = $1 ORDER BY created_at, request_id LIMIT $2 OFFSET $3;"
 	offset := (page - 1) * pageSize
 	rows, err := db.Pool.Query(ctx, query, apiKey, pageSize, offset)
 	if err != nil {

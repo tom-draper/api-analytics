@@ -24,7 +24,7 @@ func TestBuildDataFetchQueryBase(t *testing.T) {
 	if !strings.Contains(query, "WHERE api_key = $1") {
 		t.Errorf("query missing api_key clause:\n%s", query)
 	}
-	if !strings.HasSuffix(query, "ORDER BY created_at LIMIT $2 OFFSET $3;") {
+	if !strings.HasSuffix(query, "ORDER BY r.created_at, r.request_id LIMIT $2 OFFSET $3;") {
 		t.Errorf("unexpected tail:\n%s", query)
 	}
 	// No filters: just api_key, page size and offset.
