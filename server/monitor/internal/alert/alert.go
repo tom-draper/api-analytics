@@ -27,6 +27,11 @@ func (r Result) down() bool {
 	return r.Err != nil || r.Status >= 500
 }
 
+// failuresBeforeAlert is how many consecutive down results a URL needs before a
+// DOWN alert is sent, so a single dropped packet or slow response doesn't
+// email anyone. Recovery is reported on the first healthy result.
+const failuresBeforeAlert = 2
+
 // Alerter tracks the up/down state of each monitored URL across cycles and
 // emails on transitions. The zero value, and any Alerter from New with alerts
 // disabled, is a safe no-op.
@@ -34,8 +39,13 @@ type Alerter struct {
 	sender    email.Sender
 	recipient string
 
-	mu        sync.Mutex
-	downState map[string]bool // "apiKey|url" -> currently considered down
+	mu    sync.Mutex
+	state map[string]*urlState // "apiKey|url" -> alert state
+}
+
+type urlState struct {
+	down     bool // a DOWN alert has been sent and not yet followed by recovery
+	failures int  // consecutive down results
 }
 
 // New builds an Alerter. It returns a disabled Alerter (Enabled reports false)
@@ -48,7 +58,7 @@ func New(enabled bool, sender email.Sender, recipient string) *Alerter {
 	return &Alerter{
 		sender:    sender,
 		recipient: recipient,
-		downState: make(map[string]bool),
+		state:     make(map[string]*urlState),
 	}
 }
 
@@ -57,9 +67,11 @@ func (a *Alerter) Enabled() bool {
 	return a.sender != nil && a.recipient != ""
 }
 
-// Evaluate compares each result against the previous cycle and emails on any
-// up->down or down->up transition. Emails are sent after releasing the state
-// lock so a slow provider does not stall the next cycle's bookkeeping.
+// Evaluate takes the results of one full cycle and emails on any up->down or
+// down->up transition. Emails are sent after releasing the state lock so a slow
+// provider does not stall the next cycle's bookkeeping. A transition is only
+// recorded once its email is sent, so a failed send is retried next cycle.
+// URLs missing from results (deleted monitors) are forgotten.
 func (a *Alerter) Evaluate(results []Result) {
 	if !a.Enabled() {
 		return
@@ -67,28 +79,52 @@ func (a *Alerter) Evaluate(results []Result) {
 
 	type change struct {
 		result Result
+		state  *urlState
 		down   bool
 	}
 	var changes []change
 
 	a.mu.Lock()
+	seen := make(map[string]struct{}, len(results))
 	for _, r := range results {
 		key := r.APIKey + "|" + r.URL
-		wasDown := a.downState[key]
-		isDown := r.down()
-		if isDown != wasDown {
-			a.downState[key] = isDown
-			changes = append(changes, change{result: r, down: isDown})
+		seen[key] = struct{}{}
+		st, ok := a.state[key]
+		if !ok {
+			st = &urlState{}
+			a.state[key] = st
+		}
+		if r.down() {
+			st.failures++
+			if !st.down && st.failures >= failuresBeforeAlert {
+				changes = append(changes, change{result: r, state: st, down: true})
+			}
+		} else {
+			st.failures = 0
+			if st.down {
+				changes = append(changes, change{result: r, state: st, down: false})
+			}
+		}
+	}
+	for key := range a.state {
+		if _, ok := seen[key]; !ok {
+			delete(a.state, key)
 		}
 	}
 	a.mu.Unlock()
 
 	for _, c := range changes {
-		a.notify(c.result, c.down)
+		if !a.notify(c.result, c.down) {
+			continue
+		}
+		a.mu.Lock()
+		c.state.down = c.down
+		a.mu.Unlock()
 	}
 }
 
-func (a *Alerter) notify(r Result, isDown bool) {
+// notify emails the transition and reports whether it was sent.
+func (a *Alerter) notify(r Result, isDown bool) bool {
 	var subject, status string
 	if isDown {
 		subject = fmt.Sprintf("[API Analytics] %s is DOWN", r.URL)
@@ -109,7 +145,8 @@ func (a *Alerter) notify(r Result, isDown bool) {
 		Body:    body,
 	}); err != nil {
 		log.Error(fmt.Sprintf("failed to send alert for %s: %v", r.URL, err))
-		return
+		return false
 	}
 	log.Info(fmt.Sprintf("sent alert: %s", subject))
+	return true
 }

@@ -10,11 +10,22 @@ import (
 
 type fakeSender struct {
 	sent []email.Message
+	fail bool
 }
 
 func (f *fakeSender) Send(m email.Message) error {
+	if f.fail {
+		return errors.New("provider unavailable")
+	}
 	f.sent = append(f.sent, m)
 	return nil
+}
+
+// evaluateTimes runs the same cycle results n times.
+func evaluateTimes(a *Alerter, results []Result, n int) {
+	for range n {
+		a.Evaluate(results)
+	}
 }
 
 func TestResultDown(t *testing.T) {
@@ -60,7 +71,7 @@ func TestAlerterMessageContent(t *testing.T) {
 	a := New(true, fs, "ops@example.com")
 
 	// A 5xx downtime reports the status code.
-	a.Evaluate([]Result{{APIKey: "k1", URL: "https://a.example", Status: 503}})
+	evaluateTimes(a, []Result{{APIKey: "k1", URL: "https://a.example", Status: 503}}, failuresBeforeAlert)
 	if len(fs.sent) != 1 {
 		t.Fatalf("expected 1 alert, got %d", len(fs.sent))
 	}
@@ -69,7 +80,7 @@ func TestAlerterMessageContent(t *testing.T) {
 	}
 
 	// An unreachable URL reports the underlying error.
-	a.Evaluate([]Result{{APIKey: "k2", URL: "https://b.example", Err: errors.New("dial timeout")}})
+	evaluateTimes(a, []Result{{APIKey: "k2", URL: "https://b.example", Err: errors.New("dial timeout")}}, failuresBeforeAlert)
 	if len(fs.sent) != 2 {
 		t.Fatalf("expected 2 alerts, got %d", len(fs.sent))
 	}
@@ -95,8 +106,8 @@ func TestAlerterTransitions(t *testing.T) {
 		t.Fatalf("expected no alert for a healthy URL, got %d", len(fs.sent))
 	}
 
-	// up -> down: one DOWN alert.
-	a.Evaluate(down)
+	// up -> down: one DOWN alert once the failure threshold is reached.
+	evaluateTimes(a, down, failuresBeforeAlert)
 	if len(fs.sent) != 1 {
 		t.Fatalf("expected 1 alert on going down, got %d", len(fs.sent))
 	}
@@ -120,5 +131,48 @@ func TestAlerterTransitions(t *testing.T) {
 	}
 	if !strings.Contains(fs.sent[1].Subject, "recovered") {
 		t.Errorf("expected a recovery subject, got %q", fs.sent[1].Subject)
+	}
+}
+
+func TestAlerterIgnoresSingleBlip(t *testing.T) {
+	fs := &fakeSender{}
+	a := New(true, fs, "ops@example.com")
+
+	a.Evaluate([]Result{{APIKey: "k", URL: "u", Status: 502}})
+	a.Evaluate([]Result{{APIKey: "k", URL: "u", Status: 200}})
+	a.Evaluate([]Result{{APIKey: "k", URL: "u", Status: 502}})
+
+	if len(fs.sent) != 0 {
+		t.Fatalf("expected no alert for non-consecutive failures, got %d", len(fs.sent))
+	}
+}
+
+func TestAlerterRetriesFailedSend(t *testing.T) {
+	fs := &fakeSender{fail: true}
+	a := New(true, fs, "ops@example.com")
+	down := []Result{{APIKey: "k", URL: "u", Status: 500}}
+
+	evaluateTimes(a, down, failuresBeforeAlert)
+	if len(fs.sent) != 0 {
+		t.Fatalf("expected the failing sender to send nothing, got %d", len(fs.sent))
+	}
+
+	// The provider recovers: the DOWN alert that failed is sent next cycle.
+	fs.fail = false
+	a.Evaluate(down)
+	if len(fs.sent) != 1 || !strings.Contains(fs.sent[0].Subject, "DOWN") {
+		t.Fatalf("expected the DOWN alert to be retried, got %v", fs.sent)
+	}
+}
+
+func TestAlerterForgetsRemovedMonitors(t *testing.T) {
+	fs := &fakeSender{}
+	a := New(true, fs, "ops@example.com")
+
+	evaluateTimes(a, []Result{{APIKey: "k", URL: "u", Status: 500}}, failuresBeforeAlert)
+	a.Evaluate([]Result{{APIKey: "k", URL: "other", Status: 200}})
+
+	if _, ok := a.state["k|u"]; ok {
+		t.Error("state for a monitor missing from the cycle was kept")
 	}
 }
