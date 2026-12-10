@@ -105,6 +105,13 @@ func setupRouter(db *database.DB, cfg *config.Config, startTime time.Time) *gin.
 	gin.SetMode(gin.ReleaseMode)
 	app := gin.New()
 
+	// Turn a panic in a handler into a logged 500 instead of a dropped
+	// connection with no record of what went wrong.
+	app.Use(gin.CustomRecovery(func(c *gin.Context, err any) {
+		log.Error(fmt.Sprintf("panic serving %s %s: %v", c.Request.Method, c.Request.URL.Path, err))
+		c.AbortWithStatus(http.StatusInternalServerError)
+	}))
+
 	// Only believe X-Forwarded-For from trusted proxies; otherwise c.ClientIP()
 	// (the rate-limit key and log source) would trust a client-spoofable header,
 	// letting an attacker rotate fake IPs to bypass the per-IP rate limit.
