@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -93,69 +92,13 @@ const healthTTL = time.Second
 // check report unhealthy rather than blocking callers indefinitely.
 const healthTimeout = 2 * time.Second
 
-// healthProbe caches the result of a database ping for ttl. Concurrent callers
-// that find the cache stale share one in-flight ping instead of queueing on a
-// lock held for the duration of the ping. The ping runs on its own context, not
-// the caller's, so a client disconnecting mid-check can't cache a spurious
-// "context canceled" failure for everyone else.
-type healthProbe struct {
-	ping    func(context.Context) error
-	ttl     time.Duration
-	timeout time.Duration
-
-	mu        sync.Mutex
-	lastCheck time.Time
-	lastErr   error
-	checked   bool
-	inflight  chan struct{}
-}
-
-func (h *healthProbe) status(ctx context.Context) error {
-	h.mu.Lock()
-	if h.checked && time.Since(h.lastCheck) <= h.ttl {
-		err := h.lastErr
-		h.mu.Unlock()
-		return err
-	}
-	if h.inflight == nil {
-		h.inflight = make(chan struct{})
-		go h.refresh(h.inflight)
-	}
-	done := h.inflight
-	h.mu.Unlock()
-
-	select {
-	case <-done:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.lastErr
-}
-
-func (h *healthProbe) refresh(done chan struct{}) {
-	ctx, cancel := context.WithTimeout(context.Background(), h.timeout)
-	defer cancel()
-	err := h.ping(ctx)
-
-	h.mu.Lock()
-	h.lastErr = err
-	h.lastCheck = time.Now()
-	h.checked = true
-	h.inflight = nil
-	h.mu.Unlock()
-	close(done)
-}
-
 func checkHealth(db *database.DB, startTime time.Time) gin.HandlerFunc {
-	probe := &healthProbe{ping: db.CheckConnection, ttl: healthTTL, timeout: healthTimeout}
+	probe := database.NewHealthProbe(db.CheckConnection, healthTTL, healthTimeout)
 
 	return func(c *gin.Context) {
 		uptime := int(time.Since(startTime).Seconds())
 
-		err := probe.status(c.Request.Context())
+		err := probe.Status(c.Request.Context())
 		if errors.Is(err, context.Canceled) && c.Request.Context().Err() != nil {
 			// The client went away; there is nobody to respond to.
 			return
