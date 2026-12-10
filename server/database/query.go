@@ -90,14 +90,14 @@ func (db *DB) DeletePings(ctx context.Context, apiKey string) error {
 	return err
 }
 
+// DeleteURLMonitor removes a monitor together with its pings. Both deletes run
+// in one statement, so they succeed or fail together and a failure can't leave
+// orphaned pings behind.
 func (db *DB) DeleteURLMonitor(ctx context.Context, apiKey string, url string) error {
-	query := "DELETE FROM monitor WHERE api_key = $1 AND url = $2"
-	_, err := db.Pool.Exec(ctx, query, apiKey, url)
-	return err
-}
-
-func (db *DB) DeleteURLPings(ctx context.Context, apiKey string, url string) error {
-	query := "DELETE FROM pings WHERE api_key = $1 AND url = $2"
+	query := `WITH deleted_monitor AS (
+		DELETE FROM monitor WHERE api_key = $1 AND url = $2
+	)
+	DELETE FROM pings WHERE api_key = $1 AND url = $2`
 	_, err := db.Pool.Exec(ctx, query, apiKey, url)
 	return err
 }

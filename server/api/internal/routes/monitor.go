@@ -267,11 +267,6 @@ func deleteUserMonitor(db *database.DB) gin.HandlerFunc {
 			return
 		}
 
-		if err = db.DeleteURLPings(ctx, apiKey, body.URL); err != nil {
-			log.Error(fmt.Sprintf("key=%s: failed to delete pings - %s", apiKey, err.Error()))
-			// Continue even if ping deletion fails
-		}
-
 		log.Info(fmt.Sprintf("key=%s: monitor '%s' deleted successfully", apiKey, body.URL))
 		// 201 rather than 200: the dashboard treats only 201 as a successful delete.
 		c.JSON(http.StatusCreated, gin.H{"status": http.StatusCreated, "message": "Monitor deleted successfully."})
