@@ -1,12 +1,12 @@
 package routes
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -204,26 +204,21 @@ func regenerateUserIDByAPIKey(c *gin.Context, db *database.DB, apiKey string) {
 // flood of /health requests cannot contend with real traffic for the pool.
 const healthTTL = time.Second
 
+// healthTimeout bounds a single database ping, so a hung connection makes the
+// check report unhealthy rather than blocking callers indefinitely.
+const healthTimeout = 2 * time.Second
+
 func checkHealth(db *database.DB, startTime time.Time) gin.HandlerFunc {
-	var (
-		mu        sync.Mutex
-		lastCheck time.Time
-		lastErr   error
-		checked   bool
-	)
+	probe := database.NewHealthProbe(db.CheckConnection, healthTTL, healthTimeout)
 
 	return func(c *gin.Context) {
 		uptime := int(time.Since(startTime).Seconds())
 
-		mu.Lock()
-		if !checked || time.Since(lastCheck) > healthTTL {
-			lastErr = db.CheckConnection(c.Request.Context())
-			lastCheck = time.Now()
-			checked = true
+		err := probe.Status(c.Request.Context())
+		if errors.Is(err, context.Canceled) && c.Request.Context().Err() != nil {
+			// The client went away; there is nobody to respond to.
+			return
 		}
-		err := lastErr
-		mu.Unlock()
-
 		if err != nil {
 			log.Error(fmt.Sprintf("health check failed: %v", err))
 			c.JSON(http.StatusInternalServerError, gin.H{
