@@ -132,13 +132,23 @@ func ensureUserAgentIDs(ctx context.Context, db *database.DB, cache *Cache, user
 	}
 	defer rows.Close()
 
-	cache.userAgentMu.Lock()
+	// Read every row before taking the cache lock, so a slow query or network
+	// stall never blocks other requests' cache lookups.
+	resolved := make(map[string]int, len(newUserAgents))
 	for rows.Next() {
 		var userAgent string
 		var id int
 		if err := rows.Scan(&userAgent, &id); err != nil {
-			continue
+			return result, err
 		}
+		resolved[userAgent] = id
+	}
+	if err := rows.Err(); err != nil {
+		return result, err
+	}
+
+	cache.userAgentMu.Lock()
+	for userAgent, id := range resolved {
 		result[userAgent] = id
 		if len(cache.userAgentMap) >= cache.userAgentMaxSize {
 			evictUserAgents(cache)
@@ -146,10 +156,6 @@ func ensureUserAgentIDs(ctx context.Context, db *database.DB, cache *Cache, user
 		cache.userAgentMap[userAgent] = id
 	}
 	cache.userAgentMu.Unlock()
-
-	if err := rows.Err(); err != nil {
-		return result, err
-	}
 
 	return result, nil
 }
