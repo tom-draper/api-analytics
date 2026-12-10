@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/rs/zerolog"
+	"github.com/tom-draper/api-analytics/server/database"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -23,7 +24,8 @@ func Init() error {
 		Compress:   true,
 	}
 
-	multi := io.MultiWriter(os.Stdout, logWriter)
+	// Redact API keys and user IDs: both grant access to a user's data.
+	multi := database.RedactingWriter(io.MultiWriter(os.Stdout, logWriter))
 
 	Logger = zerolog.New(zerolog.ConsoleWriter{
 		Out:        multi,
