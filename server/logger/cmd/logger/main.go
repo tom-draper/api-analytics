@@ -22,11 +22,23 @@ func main() {
 	if err := log.Init(); err != nil {
 		panic(fmt.Sprintf("failed to initialize logger: %v", err))
 	}
-	defer log.Close()
 
+	// Exit non-zero on any fatal error so a supervisor (systemd, Docker) sees
+	// the failure and can restart the service.
+	err := run()
+	if err != nil {
+		log.Error(err.Error())
+	}
+	log.Close()
+	if err != nil {
+		os.Exit(1)
+	}
+}
+
+func run() (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			log.Error(fmt.Sprintf("application crashed: %v", r))
+			err = fmt.Errorf("application crashed: %v", r)
 		}
 	}()
 
@@ -35,14 +47,12 @@ func main() {
 
 	cfg, err := config.Load()
 	if err != nil {
-		log.Error(fmt.Sprintf("configuration error: %v", err))
-		return
+		return fmt.Errorf("configuration error: %w", err)
 	}
 
 	db, err := database.New(context.Background(), cfg.PostgresURL)
 	if err != nil {
-		log.Error(fmt.Sprintf("failed to initialize database: %v", err))
-		return
+		return fmt.Errorf("failed to initialize database: %w", err)
 	}
 	defer db.Close()
 	log.Info("database connection pool initialized")
@@ -86,8 +96,7 @@ func main() {
 		log.Info(fmt.Sprintf("received signal: %v, shutting down...", sig))
 	case err := <-serverErr:
 		if err != nil && err != http.ErrServerClosed {
-			log.Error(fmt.Sprintf("server failed: %v", err))
-			return
+			return fmt.Errorf("server failed: %w", err)
 		}
 	}
 
@@ -95,11 +104,11 @@ func main() {
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Error(fmt.Sprintf("server forced shutdown: %v", err))
-		return
+		return fmt.Errorf("server forced shutdown: %w", err)
 	}
 
 	log.Info("server exited")
+	return nil
 }
 
 func setupRouter(db *database.DB, geoIPDB *geoip2.Reader, cfg *config.Config, startTime time.Time) *gin.Engine {
