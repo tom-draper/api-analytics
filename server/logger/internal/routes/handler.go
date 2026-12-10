@@ -74,7 +74,7 @@ type Payload struct {
 
 type ProcessedRequest struct {
 	Path         string
-	Hostname     string
+	Hostname     *string // nil when the client sent none
 	IPAddress    *string
 	UserHash     string
 	Referrer     string
@@ -239,9 +239,15 @@ func logRequestHandler(db *database.DB, geoIPDB *geoip2.Reader, cache *Cache, ra
 				continue
 			}
 
+			// A missing hostname (e.g. an HTTP/1.0 request with no Host header) is
+			// stored as NULL rather than dropping the request.
+			var hostname *string
 			request.Hostname = truncate(request.Hostname, database.MaxHostnameLength)
-			if !database.ValidHostname(request.Hostname) {
-				continue
+			if request.Hostname != "" {
+				if !database.ValidHostname(request.Hostname) {
+					continue
+				}
+				hostname = &request.Hostname
 			}
 
 			request.Path = truncate(request.Path, database.MaxPathLength)
@@ -303,7 +309,7 @@ func logRequestHandler(db *database.DB, geoIPDB *geoip2.Reader, cache *Cache, ra
 
 			validRequests = append(validRequests, ProcessedRequest{
 				Path:         request.Path,
-				Hostname:     request.Hostname,
+				Hostname:     hostname,
 				IPAddress:    ipAddress,
 				UserHash:     userHash,
 				Referrer:     request.Referrer,
