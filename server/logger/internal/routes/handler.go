@@ -153,8 +153,10 @@ func logRequestHandler(db *database.DB, geoIPDB *geoip2.Reader, cache *Cache, ra
 			return
 		}
 
-		// Clean up API key (users sometimes provide it in quotes)
-		payload.APIKey = strings.TrimSpace(strings.ReplaceAll(payload.APIKey, "\"", ""))
+		// Clean up API key (users sometimes provide it in quotes),
+		// and normalise case so that case variants of one key share a rate-limit
+		// bucket rather than each getting their own.
+		payload.APIKey = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(payload.APIKey, "\"", "")))
 
 		if payload.APIKey == "" {
 			msg := "API key required."
