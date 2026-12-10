@@ -146,10 +146,10 @@ func TestApplyUserAgentIDs(t *testing.T) {
 	}
 	// Filtering happens in place, so a mis-ordered write would corrupt the
 	// surviving entries rather than merely drop the wrong ones.
-	if resolved[0].Path != "/known/one" || resolved[0].UserAgentID != 1 {
+	if resolved[0].Path != "/known/one" || *resolved[0].UserAgentID != 1 {
 		t.Errorf("resolved[0] = %+v, expected /known/one with id 1", resolved[0])
 	}
-	if resolved[1].Path != "/known/two" || resolved[1].UserAgentID != 2 {
+	if resolved[1].Path != "/known/two" || *resolved[1].UserAgentID != 2 {
 		t.Errorf("resolved[1] = %+v, expected /known/two with id 2", resolved[1])
 	}
 }
@@ -170,8 +170,8 @@ func TestApplyUserAgentIDsAllResolve(t *testing.T) {
 		t.Errorf("len(resolved) = %d, expected every request to survive", len(resolved))
 	}
 	for _, request := range resolved {
-		if request.UserAgentID == 0 {
-			t.Errorf("%s kept user_agent_id 0, which would fail the foreign key", request.Path)
+		if request.UserAgentID == nil {
+			t.Errorf("%s has no user_agent_id", request.Path)
 		}
 	}
 }
@@ -189,6 +189,25 @@ func TestApplyUserAgentIDsNoneResolve(t *testing.T) {
 	}
 	if len(resolved) != 0 {
 		t.Errorf("len(resolved) = %d, expected 0", len(resolved))
+	}
+}
+
+func TestApplyUserAgentIDsKeepsMissingUserAgent(t *testing.T) {
+	requests := []ProcessedRequest{
+		{Path: "/none", UserAgent: ""},
+		{Path: "/known", UserAgent: "curl/8.4.0"},
+	}
+
+	resolved, unresolved := applyUserAgentIDs(requests, map[string]int{"curl/8.4.0": 1})
+
+	if unresolved != 0 || len(resolved) != 2 {
+		t.Fatalf("got %d resolved, %d unresolved, want 2 and 0", len(resolved), unresolved)
+	}
+	if resolved[0].UserAgentID != nil {
+		t.Errorf("request with no user agent got id %d, want NULL", *resolved[0].UserAgentID)
+	}
+	if resolved[1].UserAgentID == nil || *resolved[1].UserAgentID != 1 {
+		t.Errorf("resolved[1].UserAgentID = %v, want 1", resolved[1].UserAgentID)
 	}
 }
 

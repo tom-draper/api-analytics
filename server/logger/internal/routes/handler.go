@@ -86,7 +86,7 @@ type ProcessedRequest struct {
 	UserID       string
 	UserAgent    string
 	CreatedAt    time.Time
-	UserAgentID  int
+	UserAgentID  *int // nil when the client sent no user agent
 }
 
 const frameworkOther int16 = 255
@@ -98,7 +98,8 @@ const frameworkOther int16 = 255
 const maxResponseTime = 32767
 
 // applyUserAgentIDs sets each request's UserAgentID from ids, returning the
-// requests that resolved and a count of those dropped.
+// requests that resolved and a count of those dropped. A request with no user
+// agent is kept with a NULL user_agent_id.
 //
 // A request whose user agent did not resolve would carry user_agent_id 0, which
 // no user_agents row has, so the foreign key would reject the COPY and lose the
@@ -106,11 +107,16 @@ const maxResponseTime = 32767
 func applyUserAgentIDs(requests []ProcessedRequest, ids map[string]int) ([]ProcessedRequest, int) {
 	resolved := requests[:0]
 	for _, request := range requests {
+		if request.UserAgent == "" {
+			request.UserAgentID = nil
+			resolved = append(resolved, request)
+			continue
+		}
 		id, exists := ids[request.UserAgent]
 		if !exists {
 			continue
 		}
-		request.UserAgentID = id
+		request.UserAgentID = &id
 		resolved = append(resolved, request)
 	}
 	return resolved, len(requests) - len(resolved)
@@ -229,8 +235,10 @@ func logRequestHandler(db *database.DB, geoIPDB *geoip2.Reader, cache *Cache, ra
 				continue
 			}
 
+			// A missing user agent (common from scripts and health checkers) is
+			// stored as a NULL user_agent_id rather than dropping the request.
 			request.UserAgent = truncate(request.UserAgent, database.MaxUserAgentLength)
-			if !database.ValidUserAgent(request.UserAgent) {
+			if request.UserAgent != "" && !database.ValidUserAgent(request.UserAgent) {
 				continue
 			}
 
@@ -302,7 +310,7 @@ func logRequestHandler(db *database.DB, geoIPDB *geoip2.Reader, cache *Cache, ra
 				createdAt = time.Now().UTC()
 			}
 
-			if _, seen := uniqueUserAgents[request.UserAgent]; !seen {
+			if _, seen := uniqueUserAgents[request.UserAgent]; !seen && request.UserAgent != "" {
 				uniqueUserAgents[request.UserAgent] = struct{}{}
 				userAgents = append(userAgents, request.UserAgent)
 			}
