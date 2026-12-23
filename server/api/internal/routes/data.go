@@ -60,6 +60,14 @@ func getData(db *database.DB) gin.HandlerFunc {
 			return
 		}
 
+		// A filter that can't be applied is rejected: ignoring it would return
+		// every request as though they had all matched.
+		if name := invalidFilter(newQueryLookup(c)); name != "" {
+			log.Info(fmt.Sprintf("key=%s: invalid %s filter", apiKey, name))
+			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": fmt.Sprintf("Invalid %s.", name)})
+			return
+		}
+
 		ctx := c.Request.Context()
 
 		query, arguments := buildDataFetchQuery(apiKey, queries)
@@ -256,6 +264,36 @@ func getQueriesFromRequest(c *gin.Context) DataFetchQueries {
 		status:    status,
 		userID:    query.get("userId"),
 	}
+}
+
+// invalidFilter returns the name of the first filter that was supplied with an
+// unusable value, or an empty string if every supplied filter can be applied.
+func invalidFilter(query queryLookup) string {
+	for _, name := range []string{"date", "dateFrom", "dateTo"} {
+		if value := query.get(name); value != "" {
+			if date := parseQueryDate(value); date.IsZero() || !database.ValidDate(date) {
+				return name
+			}
+		}
+	}
+	if value := query.get("status"); value != "" {
+		if status, err := strconv.Atoi(value); err != nil || !database.ValidStatus(status) {
+			return "status"
+		}
+	}
+	if value := query.get("ipAddress", "ip"); value != "" && !database.ValidIPAddress(value) {
+		return "ipAddress"
+	}
+	if value := query.get("location"); value != "" && !database.ValidLocation(value) {
+		return "location"
+	}
+	if value := query.get("hostname"); value != "" && !database.ValidString(value) {
+		return "hostname"
+	}
+	if value := query.get("userId"); value != "" && !database.ValidString(value) {
+		return "userId"
+	}
+	return ""
 }
 
 func parseQueryDate(date string) time.Time {

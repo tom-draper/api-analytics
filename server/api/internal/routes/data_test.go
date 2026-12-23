@@ -169,6 +169,50 @@ func TestGetDataAcceptsValidPage(t *testing.T) {
 	}
 }
 
+// An unusable filter used to be ignored, returning every request instead of the
+// ones asked for.
+func TestGetDataRejectsInvalidFilters(t *testing.T) {
+	tests := map[string]string{
+		"status=abc":          "status",
+		"status=9999":         "status",
+		"date=yesterday":      "date",
+		"dateFrom=01/02/2024": "dateFrom",
+		"date_to=2024-13-40":  "dateTo",
+		"ip=not-an-ip":        "ipAddress",
+		"location=England":    "location",
+	}
+	for rawQuery, name := range tests {
+		t.Run(rawQuery, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Fatalf("%s reached the database instead of being rejected: %v", rawQuery, r)
+				}
+			}()
+
+			recorder := dataRecorderFor(t, rawQuery)
+			if recorder.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, expected %d", recorder.Code, http.StatusBadRequest)
+			}
+			if want := "Invalid " + name + "."; !strings.Contains(recorder.Body.String(), want) {
+				t.Errorf("body = %q, expected it to contain %q", recorder.Body.String(), want)
+			}
+		})
+	}
+}
+
+func TestInvalidFilterAcceptsUsableFilters(t *testing.T) {
+	query := queryLookup{
+		"status": "404", "date": "2024-01-02", "datefrom": "2024-01-01", "dateto": "2024-01-31",
+		"ip": "203.0.113.7", "location": "GB", "hostname": "example.com", "userid": "user-1",
+	}
+	if name := invalidFilter(query); name != "" {
+		t.Errorf("rejected a valid %s", name)
+	}
+	if name := invalidFilter(queryLookup{}); name != "" {
+		t.Errorf("rejected %s when no filter was supplied", name)
+	}
+}
+
 func TestGetQueriesFromRequestStatus(t *testing.T) {
 	tests := map[string]int{
 		"status=200": 200,
