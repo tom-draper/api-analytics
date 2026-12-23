@@ -113,6 +113,10 @@ func ensureUserAgentIDs(ctx context.Context, db *database.DB, cache *Cache, user
 		return result, nil
 	}
 
+	// Insert in a fixed order: two batches adding the same user agents in
+	// different orders would each wait on the other's rows and deadlock.
+	sort.Strings(newUserAgents)
+
 	// Bulk insert with ON CONFLICT handles concurrent inserts correctly.
 	// COPY does not support ON CONFLICT, so we use unnest() instead.
 	_, err := db.Pool.Exec(ctx,
