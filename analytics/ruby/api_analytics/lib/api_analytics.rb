@@ -30,8 +30,37 @@ module Analytics
 
     def call(env)
       start = Time.now
-      status, headers, response = @app.call(env)
+      begin
+        status, headers, response = @app.call(env)
+      rescue StandardError => e
+        # The error response is produced further out, after this middleware.
+        record(env, start, exception_status(e))
+        raise
+      end
 
+      record(env, start, status)
+
+      [status, headers, response]
+    end
+
+    # flush posts any buffered requests immediately. Exposed so an application
+    # can drain the buffer from its own shutdown hook and avoid losing the final
+    # batch on a graceful restart.
+    def flush
+      requests_to_post = nil
+      @mutex.synchronize do
+        unless @requests.empty?
+          requests_to_post = @requests
+          @requests = []
+          @last_posted = Time.now
+        end
+      end
+      upload(requests_to_post) if requests_to_post
+    end
+
+    private
+
+    def record(env, start, status)
       # Collecting analytics must never break the host response, so any failure
       # in a data mapper or the buffer is swallowed here.
       begin
@@ -53,26 +82,17 @@ module Analytics
       rescue StandardError
         # Best-effort: drop this request's analytics rather than raise.
       end
-
-      [status, headers, response]
     end
 
-    # flush posts any buffered requests immediately. Exposed so an application
-    # can drain the buffer from its own shutdown hook and avoid losing the final
-    # batch on a graceful restart.
-    def flush
-      requests_to_post = nil
-      @mutex.synchronize do
-        unless @requests.empty?
-          requests_to_post = @requests
-          @requests = []
-          @last_posted = Time.now
-        end
-      end
-      upload(requests_to_post) if requests_to_post
-    end
+    # exception_status is the status an unhandled exception is answered with.
+    # Rails maps some exceptions to other statuses, such as RecordNotFound to 404.
+    def exception_status(exception)
+      return 500 unless defined?(::ActionDispatch::ExceptionWrapper)
 
-    private
+      ::ActionDispatch::ExceptionWrapper.status_code_for_exception(exception.class.name)
+    rescue StandardError
+      500
+    end
 
     # ensure_flusher lazily starts a background thread that flushes buffered
     # requests every FLUSH_INTERVAL seconds, so a partial batch is not held

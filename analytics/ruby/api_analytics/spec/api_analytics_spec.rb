@@ -287,6 +287,26 @@ RSpec.describe Analytics do
       end
     end
 
+    describe 'when the app raises' do
+      subject(:middleware) { Analytics::Middleware.new(->(_env) { raise ArgumentError, 'boom' }, api_key) }
+
+      it 'logs a 500 and re-raises' do
+        expect { middleware.call(mock_env) }.to raise_error(ArgumentError, 'boom')
+        expect(middleware.instance_variable_get(:@requests).map { |r| r[:status] }).to eq([500])
+      end
+
+      it 'uses the status Rails maps the exception to' do
+        wrapper = Class.new do
+          def self.status_code_for_exception(name)
+            name == 'ArgumentError' ? 404 : 500
+          end
+        end
+        stub_const('ActionDispatch::ExceptionWrapper', wrapper)
+        expect { middleware.call(mock_env) }.to raise_error(ArgumentError)
+        expect(middleware.instance_variable_get(:@requests).first[:status]).to eq(404)
+      end
+    end
+
     describe 'resilience' do
       it 'never breaks the response when a data mapper raises' do
         raising = Analytics::Config.new(0, Analytics::Config.new.server_url, ->(_env) { raise 'boom' })
