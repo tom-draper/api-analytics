@@ -13,6 +13,24 @@ var httpClient = &http.Client{Timeout: 10 * time.Second}
 
 const DefaultServerURL string = "https://www.apianalytics-server.com/"
 
+const (
+	// maxBatchSize is the most requests the logger stores from a single post;
+	// it silently discards the rest.
+	maxBatchSize = 2000
+	// maxBuffered bounds memory use during an outage or a burst of traffic. A full
+	// buffer is five posts, which stays within the logger's limit of ten per
+	// minute for each API key.
+	maxBuffered = 5 * maxBatchSize
+)
+
+type pushResult int
+
+const (
+	pushAccepted pushResult = iota
+	pushRetry               // temporary failure: keep the batch and try again later
+	pushRejected            // the logger will never accept this batch
+)
+
 type Client struct {
 	apiKey       string
 	framework    string
@@ -91,41 +109,81 @@ func (c *Client) worker() {
 	defer close(c.finished)
 
 	var requests []RequestData
+	dropped := 0
+	add := func(request RequestData) {
+		if len(requests) >= maxBuffered {
+			dropped++
+			return
+		}
+		requests = append(requests, request)
+	}
+
+	// Uploads run in the background so that a slow logger does not stop the
+	// worker from emptying requestChannel. At most one runs at a time, and it
+	// reports back the requests to retry.
+	unsent := make(chan []RequestData, 1)
+	uploading := false
+	restore := func(retry []RequestData) {
+		uploading = false
+		newer := requests
+		requests = retry
+		for _, request := range newer {
+			add(request)
+		}
+	}
+
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case request := <-c.requestChannel:
-			requests = append(requests, request)
+			add(request)
+
+		case retry := <-unsent:
+			restore(retry)
 
 		case <-ticker.C:
-			// Push any logged requests periodically
-			if len(requests) > 0 {
-				// Keep a failed batch in memory for the next scheduled attempt.
-				// Clearing it unconditionally makes temporary logger outages silently
-				// lose every request collected during the previous interval.
-				if c.pushRequests(requests) {
-					requests = nil
-				}
+			if dropped > 0 {
+				log.Printf("API Analytics: request buffer full, dropped %d requests", dropped)
+				dropped = 0
+			}
+			if len(requests) > 0 && !uploading {
+				uploading = true
+				batch := requests
+				requests = nil
+				go func() { unsent <- c.flush(batch) }()
 			}
 
 		case <-c.done:
+			if uploading {
+				restore(<-unsent)
+			}
 			// Drain any requests still sitting in the channel
 			for len(c.requestChannel) > 0 {
-				requests = append(requests, <-c.requestChannel)
+				add(<-c.requestChannel)
 			}
-			if len(requests) > 0 {
-				c.pushRequests(requests)
-			}
+			c.flush(requests)
 			return
 		}
 	}
 }
 
-// pushRequests returns true only when the logger accepted the batch. Callers
-// retain a false-returning batch and retry it later.
-func (c *Client) pushRequests(requests []RequestData) bool {
+// flush uploads requests in batches the logger accepts in full, and returns
+// those to retry later. It stops at the first temporary failure, as the batches
+// after it would most likely fail too.
+func (c *Client) flush(requests []RequestData) []RequestData {
+	for len(requests) > 0 {
+		n := min(len(requests), maxBatchSize)
+		if c.pushRequests(requests[:n]) == pushRetry {
+			return requests
+		}
+		requests = requests[n:]
+	}
+	return nil
+}
+
+func (c *Client) pushRequests(requests []RequestData) pushResult {
 	data := Payload{
 		APIKey:       c.apiKey,
 		Requests:     requests,
@@ -135,21 +193,27 @@ func (c *Client) pushRequests(requests []RequestData) bool {
 	body, err := json.Marshal(data)
 	if err != nil {
 		log.Printf("Failed to send requests: %v", err)
-		return false
+		return pushRejected
 	}
 	resp, err := httpClient.Post(c.endpointURL, "application/json", bytes.NewBuffer(body))
 	if err != nil {
 		log.Printf("Failed to send requests: %v", err)
-		return false
+		return pushRetry
 	}
 	defer resp.Body.Close()
 	// The logging endpoint returns 201 Created on success; treat any 2xx as
 	// success so a normal upload is not logged as an error.
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		log.Printf("Server responded with status: %d", resp.StatusCode)
-		return false
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return pushAccepted
 	}
-	return true
+	log.Printf("Server responded with status: %d", resp.StatusCode)
+	// Client errors such as an invalid API key fail the same way every time, so
+	// retrying them would only hold on to the memory.
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 &&
+		resp.StatusCode != http.StatusRequestTimeout && resp.StatusCode != http.StatusTooManyRequests {
+		return pushRejected
+	}
+	return pushRetry
 }
 
 // Shutdown flushes any buffered requests and blocks until that final upload has

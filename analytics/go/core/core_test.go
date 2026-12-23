@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -73,10 +74,8 @@ func TestNewClient(t *testing.T) {
 }
 
 func TestLogRequest(t *testing.T) {
-	client := getTestClient("")
-	if client == nil {
-		t.Fatalf("Expected client to be initialized, got nil")
-	}
+	// No worker, which would otherwise race this test to empty the channel.
+	client := &Client{apiKey: "test-api-key", requestChannel: make(chan RequestData, 1)}
 
 	req := RequestData{
 		Hostname:     "localhost",
@@ -347,24 +346,54 @@ func TestClientShutdown(t *testing.T) {
 	}
 }
 
-func TestPushRequestsReportsFailedServerResponse(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
+func TestPushRequestsClassifiesServerResponse(t *testing.T) {
+	expected := map[int]pushResult{
+		http.StatusCreated:               pushAccepted,
+		http.StatusBadRequest:            pushRejected,
+		http.StatusUnauthorized:          pushRejected,
+		http.StatusRequestEntityTooLarge: pushRejected,
+		http.StatusRequestTimeout:        pushRetry,
+		http.StatusTooManyRequests:       pushRetry,
+		http.StatusServiceUnavailable:    pushRetry,
+	}
+	for status, result := range expected {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		client := &Client{apiKey: "test-api-key", framework: "Gin", endpointURL: ts.URL}
+		if got := client.pushRequests([]RequestData{{Path: "/"}}); got != result {
+			t.Errorf("status %d: expected result %d, got %d", status, result, got)
+		}
+		ts.Close()
+	}
+}
+
+func TestFlushSplitsBatchesAndKeepsUnsent(t *testing.T) {
+	var sizes []int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload Payload
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Errorf("Failed to decode payload: %v", err)
+		}
+		sizes = append(sizes, len(payload.Requests))
+		if len(sizes) == 2 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
 	}))
 	defer ts.Close()
 
 	client := &Client{apiKey: "test-api-key", framework: "Gin", endpointURL: ts.URL}
-	requests := []RequestData{{
-		Hostname:  "example.test",
-		Path:      "/",
-		UserAgent: "test-agent",
-		Method:    "GET",
-		Status:    http.StatusOK,
-		CreatedAt: time.Now().Format(time.RFC3339),
-	}}
-
-	if client.pushRequests(requests) {
-		t.Fatal("pushRequests reported success for a 503 response")
+	unsent := client.flush(make([]RequestData, 2*maxBatchSize+5))
+	if len(unsent) != maxBatchSize+5 {
+		t.Fatalf("Expected %d unsent requests, got %d", maxBatchSize+5, len(unsent))
+	}
+	if unsent = client.flush(unsent); len(unsent) != 0 {
+		t.Errorf("Expected every request to be sent, got %d unsent", len(unsent))
+	}
+	if want := []int{maxBatchSize, maxBatchSize, maxBatchSize, 5}; !slices.Equal(sizes, want) {
+		t.Errorf("Expected batch sizes %v, got %v", want, sizes)
 	}
 }
 
