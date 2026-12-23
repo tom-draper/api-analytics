@@ -429,7 +429,13 @@ where
         let future = self.service.call(req);
 
         Box::pin(async move {
-            let res = future.await?;
+            let res = future.await;
+            // An error returned by an inner middleware is only turned into a
+            // response further out, with this status.
+            let status = match &res {
+                Ok(res) => res.status(),
+                Err(err) => err.as_response_error().status_code(),
+            };
             let response_time = start.elapsed().as_millis().min(u32::MAX as u128) as u32;
 
             let request_data = RequestData {
@@ -439,14 +445,14 @@ where
                 user_agent,
                 method,
                 response_time,
-                status: res.status().as_u16(),
+                status: status.as_u16(),
                 user_id,
                 created_at: Utc::now().to_rfc3339(),
             };
 
             uploader.0.push(request_data);
 
-            Ok(res)
+            res
         })
     }
 }
