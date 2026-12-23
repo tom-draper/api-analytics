@@ -7,18 +7,21 @@
 
 	let { data }: { data: RequestsData } = $props();
 	const pageSize = 18;
-	let pageNumber = $state(1);
+	let selectedPage = $state(1);
+	const totalPages = $derived(Math.max(1, Math.ceil(data.length / pageSize)));
+	// Filtering can leave fewer pages than the one selected
+	const pageNumber = $derived(Math.min(selectedPage, totalPages));
 	const page = $derived(data ? getPage(data, pageNumber) : undefined);
 
 	function prevPage() {
 		if (pageNumber > 1) {
-			pageNumber--;
+			selectedPage = pageNumber - 1;
 		}
 	}
 
 	function nextPage() {
-		if (pageNumber < Math.ceil(data.length / pageSize)) {
-			pageNumber++;
+		if (pageNumber < totalPages) {
+			selectedPage = pageNumber + 1;
 		}
 	}
 
@@ -147,9 +150,7 @@
 		<div class="ml-auto flex gap-2">
 			{#if data && data.length}
 				<div class="content-center px-1">
-					Page {pageNumber} of {data
-						? Math.ceil(data.length / pageSize).toLocaleString()
-						: 0}
+					Page {pageNumber} of {totalPages.toLocaleString()}
 				</div>
 				<button
 					class="px-1 py-2 hover:text-[var(--faded-text)] disabled:text-[var(--dim-text)]"
@@ -175,7 +176,7 @@
 					class="px-1 py-2 hover:text-[var(--faded-text)] disabled:text-[var(--dim-text)]"
 					onclick={nextPage}
 					aria-label="Next page"
-					disabled={pageNumber === (data ? Math.ceil(data.length / pageSize) : 0)}
+					disabled={pageNumber === totalPages}
 					><svg
 						xmlns="http://www.w3.org/2000/svg"
 						fill="none"
