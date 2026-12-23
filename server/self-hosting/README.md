@@ -169,7 +169,7 @@ docker exec -it certbot certbot certonly --webroot -w /var/www/certbot \
 
 ### 3. Switch to the SSL nginx config
 
-In `docker-compose.nginx.yml`, swap the commented nginx volume lines so `nginx-ssl.conf` is active and `nginx-certbot.conf` is commented out, then restart:
+In `docker-compose.nginx.yml`, swap the commented nginx volume lines so `nginx-ssl.conf` is active and `nginx-certbot.conf` is commented out, then restart. nginx will not start with `nginx-ssl.conf` until the certificate exists.
 
 ```bash
 docker compose -f docker-compose.nginx.yml down

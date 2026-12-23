@@ -4,15 +4,15 @@ services:
     container_name: nginx
     restart: always
     volumes:
-      # Comment out the line below and uncomment the certbot line while generating the SSL certificate
-      - ./nginx/nginx-ssl.conf:/etc/nginx/conf.d/nginx.conf
-      # - ./nginx/nginx-certbot.conf:/etc/nginx/conf.d/nginx.conf
+      # Once the SSL certificate has been generated, comment out the certbot line and uncomment the ssl line
+      - ./nginx/nginx-certbot.conf:/etc/nginx/site.conf.template:ro
+      # - ./nginx/nginx-ssl.conf:/etc/nginx/site.conf.template:ro
       - ./certbot/www:/var/www/certbot:ro
       - ./certbot/conf:/etc/letsencrypt:ro
     ports:
       - "80:80"
       - "443:443"
-    entrypoint: /bin/bash -c "envsubst '$${DOMAIN_NAME}' < /etc/nginx/conf.d/nginx-ssl.conf > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"
+    entrypoint: /bin/bash -c "envsubst '$${DOMAIN_NAME}' < /etc/nginx/site.conf.template > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"
     environment:
       DOMAIN_NAME: ${DOMAIN_NAME}
     depends_on:
