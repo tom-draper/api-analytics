@@ -81,6 +81,22 @@ export class Mappers {
  * }} RequestData
  */
 
+// The logger stores at most this many requests from a single post and silently
+// discards the rest.
+const MAX_BATCH_SIZE = 2000;
+// Bounds memory use during an outage. A full buffer takes five posts, which
+// stays within the logger's limit of ten per minute for each API key.
+const MAX_BUFFERED = 5 * MAX_BATCH_SIZE;
+const POST_TIMEOUT_MS = 10000;
+
+/**
+ * Whether the logger will reject the same batch every time, as it does for an
+ * invalid API key, so that retrying is pointless.
+ */
+function isPermanentFailure(status) {
+	return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 export class Analytics {
 	/**
 	 * @param {string} apiKey
@@ -116,31 +132,40 @@ export class Analytics {
 		if (!this.apiKey || this.requests.length === 0) return;
 		if (this.flushPromise) return this.flushPromise;
 
-		const requestsToSend = this.requests;
-		this.requests = [];
+		// Measured from the attempt, not from the last success. Otherwise every
+		// request received while the logger is down triggers another upload.
+		this.lastPosted = new Date();
 
 		this.flushPromise = (async () => {
+			const pending = this.requests;
+			this.requests = [];
+			let done = 0;
 			try {
-				const response = await fetch(this.getServerEndpoint(), {
-					method: "POST",
-					body: JSON.stringify({
-						api_key: this.apiKey,
-						requests: requestsToSend,
-						framework: this.framework,
-						privacy_level: this.config.privacyLevel,
-					}),
-					headers: { "Content-Type": "application/json" },
-				});
-				if (!response.ok) {
-					throw new Error(`Analytics server responded with status: ${response.status}`);
+				while (done < pending.length) {
+					const batch = pending.slice(done, done + MAX_BATCH_SIZE);
+					const response = await fetch(this.getServerEndpoint(), {
+						method: "POST",
+						body: JSON.stringify({
+							api_key: this.apiKey,
+							requests: batch,
+							framework: this.framework,
+							privacy_level: this.config.privacyLevel,
+						}),
+						headers: { "Content-Type": "application/json" },
+						signal: AbortSignal.timeout(POST_TIMEOUT_MS),
+					});
+					if (!response.ok) {
+						console.error(`Analytics server responded with status: ${response.status}`);
+						if (!isPermanentFailure(response.status)) break;
+					}
+					done += batch.length;
 				}
-				this.lastPosted = new Date();
 			} catch (error) {
-				// Keep failed batches ahead of requests recorded while the upload was
-				// in flight, preserving request order for the next flush.
-				this.requests = requestsToSend.concat(this.requests);
 				console.error("Failed to send analytics data:", error);
 			} finally {
+				// Keep unsent requests ahead of those recorded while the upload was in
+				// flight, preserving request order for the next flush.
+				this.requests = pending.slice(done).concat(this.requests).slice(0, MAX_BUFFERED);
 				this.flushPromise = null;
 			}
 		})();
@@ -151,7 +176,9 @@ export class Analytics {
 	async logRequest(requestData) {
 		if (!this.apiKey) return;
 
-		this.requests.push(requestData);
+		if (this.requests.length < MAX_BUFFERED) {
+			this.requests.push(requestData);
+		}
 		const now = new Date();
 		if (now - this.lastPosted > 60000) {
 			await this.flush();

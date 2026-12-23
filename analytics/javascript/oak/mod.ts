@@ -27,6 +27,22 @@ interface RequestData {
 	created_at: string;
 }
 
+// The logger stores at most this many requests from a single post and silently
+// discards the rest.
+const MAX_BATCH_SIZE = 2000;
+// Bounds memory use during an outage. A full buffer takes five posts, which
+// stays within the logger's limit of ten per minute for each API key.
+const MAX_BUFFERED = 5 * MAX_BATCH_SIZE;
+const POST_TIMEOUT_MS = 10000;
+
+/**
+ * Whether the logger will reject the same batch every time, as it does for an
+ * invalid API key, so that retrying is pointless.
+ */
+function isPermanentFailure(status: number): boolean {
+	return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 class Analytics {
 	private apiKey: string;
 	private serverUrl: string;
@@ -53,7 +69,9 @@ class Analytics {
 	async logRequest(requestData: RequestData): Promise<void> {
 		if (!this.apiKey) return;
 
-		this.requests.push(requestData);
+		if (this.requests.length < MAX_BUFFERED) {
+			this.requests.push(requestData);
+		}
 		const now = new Date();
 		if (now.getTime() - this.lastPosted.getTime() > 60000 && this.requests.length > 0) {
 			await this.flush();
@@ -64,29 +82,40 @@ class Analytics {
 		if (!this.apiKey || this.requests.length === 0) return;
 		if (this.flushPromise) return this.flushPromise;
 
-		const requestsToSend = this.requests;
-		this.requests = [];
+		// Measured from the attempt, not from the last success. Otherwise every
+		// request received while the logger is down triggers another upload.
+		this.lastPosted = new Date();
+
 		this.flushPromise = (async () => {
+			const pending = this.requests;
+			this.requests = [];
+			let done = 0;
 			try {
-				const response = await fetch(this.getServerEndpoint(), {
-					method: "POST",
-					body: JSON.stringify({
-						api_key: this.apiKey,
-						requests: requestsToSend,
-						framework: "Oak",
-						privacy_level: this.privacyLevel,
-					}),
-					headers: { "Content-Type": "application/json" },
-				});
-				if (!response.ok) {
-					throw new Error(`Analytics server responded with status: ${response.status}`);
+				while (done < pending.length) {
+					const batch = pending.slice(done, done + MAX_BATCH_SIZE);
+					const response = await fetch(this.getServerEndpoint(), {
+						method: "POST",
+						body: JSON.stringify({
+							api_key: this.apiKey,
+							requests: batch,
+							framework: "Oak",
+							privacy_level: this.privacyLevel,
+						}),
+						headers: { "Content-Type": "application/json" },
+						signal: AbortSignal.timeout(POST_TIMEOUT_MS),
+					});
+					// Free the connection; the body is not needed.
+					await response.body?.cancel();
+					if (!response.ok && !isPermanentFailure(response.status)) break;
+					done += batch.length;
 				}
-				this.lastPosted = new Date();
 			} catch {
-				// Analytics must not affect the application, but a transient failure
-				// must not discard the batch.
-				this.requests = requestsToSend.concat(this.requests);
+				// Analytics must not affect the application. Unsent requests are
+				// restored below and retried on the next flush.
 			} finally {
+				// Keep unsent requests ahead of those recorded while the upload was in
+				// flight, preserving request order for the next flush.
+				this.requests = pending.slice(done).concat(this.requests).slice(0, MAX_BUFFERED);
 				this.flushPromise = null;
 			}
 		})();

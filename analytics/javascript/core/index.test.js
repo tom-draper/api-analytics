@@ -50,3 +50,58 @@ test("flush retains a batch after a network failure", async (t) => {
 
 	assert.deepEqual(client.requests, [request]);
 });
+
+function mockFetch(t, handler) {
+	const originalFetch = globalThis.fetch;
+	const originalError = console.error;
+	t.after(() => {
+		globalThis.fetch = originalFetch;
+		console.error = originalError;
+	});
+	const sizes = [];
+	globalThis.fetch = async (_url, options) => {
+		sizes.push(JSON.parse(options.body).requests.length);
+		return new Response("", { status: handler(sizes.length) });
+	};
+	console.error = () => {};
+	return sizes;
+}
+
+test("a failing logger is not retried for every request", async (t) => {
+	const sizes = mockFetch(t, () => 503);
+	const client = new Analytics("key", "test");
+	client.lastPosted = new Date(Date.now() - 61_000);
+	for (let i = 0; i < 100; i++) await client.logRequest(request);
+
+	assert.deepEqual(sizes, [1]);
+	assert.equal(client.requests.length, 100);
+});
+
+test("flush drops a batch the logger will never accept", async (t) => {
+	mockFetch(t, () => 401);
+	const client = new Analytics("key", "test");
+	client.requests.push(request);
+	await client.flush();
+
+	assert.deepEqual(client.requests, []);
+});
+
+test("flush splits large buffers and keeps what was not sent", async (t) => {
+	const sizes = mockFetch(t, (post) => (post === 2 ? 429 : 201));
+	const client = new Analytics("key", "test");
+	client.requests = Array(4005).fill(request);
+	await client.flush();
+	assert.equal(client.requests.length, 2005);
+	await client.flush();
+
+	assert.equal(client.requests.length, 0);
+	assert.deepEqual(sizes, [2000, 2000, 2000, 5]);
+});
+
+test("the buffer is bounded", async (t) => {
+	mockFetch(t, () => 503);
+	const client = new Analytics("key", "test");
+	for (let i = 0; i < 10_100; i++) await client.logRequest(request);
+
+	assert.equal(client.requests.length, 10_000);
+});
