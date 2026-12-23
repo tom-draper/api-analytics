@@ -139,6 +139,12 @@ function getIPAddress(ctx: Context, privacyLevel: number): string | null {
 	);
 }
 
+/** The status Oak responds with for an error that no middleware handles. */
+function getErrorStatus(error: unknown): number {
+	const status = (error as { status?: unknown } | null)?.status;
+	return typeof status === "number" ? status : 500;
+}
+
 /**
  * Oak middleware for logging analytics data.
  *
@@ -162,18 +168,24 @@ export function oakAnalytics(apiKey: string, config: Config = {}): (ctx: Context
 
 	return async (ctx: Context, next: Next): Promise<void> => {
 		const start = performance.now();
-		await next();
-
-		analytics.logRequest({
-			hostname: ctx.request.url.hostname,
-			ip_address: getIPAddress(ctx, privacyLevel),
-			user_agent: ctx.request.headers.get("user-agent") ?? "",
-			path: ctx.request.url.pathname,
-			status: ctx.response.status ?? 200,
-			method: ctx.request.method,
-			response_time: Math.round(performance.now() - start),
-			user_id: getUserID(ctx),
-			created_at: new Date().toISOString(),
-		});
+		let errorStatus: number | null = null;
+		try {
+			await next();
+		} catch (error) {
+			errorStatus = getErrorStatus(error);
+			throw error;
+		} finally {
+			analytics.logRequest({
+				hostname: ctx.request.url.hostname,
+				ip_address: getIPAddress(ctx, privacyLevel),
+				user_agent: ctx.request.headers.get("user-agent") ?? "",
+				path: ctx.request.url.pathname,
+				status: errorStatus ?? ctx.response.status ?? 200,
+				method: ctx.request.method,
+				response_time: Math.round(performance.now() - start),
+				user_id: getUserID(ctx),
+				created_at: new Date().toISOString(),
+			});
+		}
 	};
 }
