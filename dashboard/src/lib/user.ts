@@ -1,5 +1,6 @@
-export function formatUserID(ipAddress: string, customUserID: string) {
-	return `${ipAddress}||${customUserID}`;
+export function formatUserID(ipAddress: string | null, customUserID: string | null) {
+	// Requests hold null for a missing value where the top users list holds ''
+	return `${ipAddress ?? ''}||${customUserID ?? ''}`;
 }
 
 export function userTargeted(

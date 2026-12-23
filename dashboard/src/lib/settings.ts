@@ -38,6 +38,9 @@ export function parseSettingsFromURL(searchParams: Pick<URLSearchParams, 'get' |
 	const location = searchParams.get('location');
 	if (location) settings.targetLocation = location;
 
+	const referrer = searchParams.get('referrer');
+	if (referrer) settings.targetReferrer = referrer;
+
 	const path = searchParams.get('path');
 	if (path) settings.targetEndpoint.path = path;
 
@@ -58,6 +61,8 @@ export function parseSettingsFromURL(searchParams: Pick<URLSearchParams, 'get' |
 			settings.targetUser = { ipAddress: '', userID: '', composite: false };
 		}
 		settings.targetUser.ipAddress = ipAddress;
+		// Without this only the user ID would be compared, and the IP address ignored
+		settings.targetUser.composite = true;
 	}
 
 	const weekday = searchParams.get('weekday');
