@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -196,7 +197,8 @@ func TestFiberPanicRecovery(t *testing.T) {
 	// Configure analytics middleware
 	config := NewConfig()
 	config.ServerURL = mockServer.URL()
-	app.Use(AnalyticsWithConfig("test-api-key", config))
+	handler, client := AnalyticsWithClient("test-api-key", config)
+	app.Use(handler)
 
 	// Add a route that will panic
 	app.Get("/panic", func(c *fiber.Ctx) error {
@@ -212,9 +214,14 @@ func TestFiberPanicRecovery(t *testing.T) {
 		t.Errorf("Expected status 500, got %d", resp.StatusCode)
 	}
 
-	// The analytics middleware logs the request after c.Next(), so a request that
-	// unwinds through a panic is not recorded; recovering the panic into a 500
-	// response (asserted above) is what this test verifies.
+	client.Shutdown()
+	requests := mockServer.GetRequests()
+	if len(requests) != 1 {
+		t.Fatalf("Expected 1 logged request, got %d", len(requests))
+	}
+	if requests[0].Status != http.StatusInternalServerError {
+		t.Errorf("Expected logged status 500, got %d", requests[0].Status)
+	}
 }
 
 func TestFiberCustomConfig(t *testing.T) {
@@ -523,6 +530,34 @@ func TestFiberBufferedRequestsAreNotOverwritten(t *testing.T) {
 		if r.Path != "/path-"+id || r.UserAgent != "agent-"+id || r.UserID != "user-"+id ||
 			r.IPAddress != "ip-"+id || r.Hostname != "host-"+id {
 			t.Errorf("Request %d was corrupted: %+v", i, r)
+		}
+	}
+}
+
+func TestFiberReturnedErrorStatus(t *testing.T) {
+	app, mockServer, client := setupFiberTest(t, nil)
+	app.Get("/teapot", func(c *fiber.Ctx) error { return fiber.NewError(fiber.StatusTeapot, "teapot") })
+	app.Get("/plain", func(c *fiber.Ctx) error { return errors.New("plain") })
+
+	expected := map[string]int{"/teapot": 418, "/plain": 500, "/unmatched": 404}
+	for path, status := range expected {
+		resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != status {
+			t.Errorf("%s: expected response status %d, got %d", path, status, resp.StatusCode)
+		}
+	}
+	client.Shutdown()
+
+	requests := mockServer.GetRequests()
+	if len(requests) != len(expected) {
+		t.Fatalf("Expected %d logged requests, got %d", len(expected), len(requests))
+	}
+	for _, r := range requests {
+		if r.Status != expected[r.Path] {
+			t.Errorf("%s: expected logged status %d, got %d", r.Path, expected[r.Path], r.Status)
 		}
 	}
 }

@@ -47,26 +47,41 @@ func AnalyticsWithClient(apiKey string, config *Config) (func(c *fiber.Ctx) erro
 	client := core.NewClient(apiKey, "Fiber", config.PrivacyLevel, config.ServerURL)
 	middleware := func(c *fiber.Ctx) error {
 		start := time.Now()
-		err := c.Next()
+		// Stays true if a handler panics, so the deferred log records the 500 that
+		// recover middleware registered earlier will respond with.
+		panicked := true
+		defer func() {
+			status := c.Response().StatusCode()
+			if panicked {
+				status = fiber.StatusInternalServerError
+			}
 
-		// Fiber strings point into the request buffer, which is reused once this
-		// handler returns. The data is buffered until the next flush, so every
-		// string must be copied or it is overwritten by later requests.
-		data := core.RequestData{
-			Hostname:     strings.Clone(getHostname(c, config)),
-			Path:         strings.Clone(getPath(c, config)),
-			IPAddress:    strings.Clone(getIPAddress(c, config)),
-			UserAgent:    strings.Clone(getUserAgent(c, config)),
-			Method:       strings.Clone(c.Method()),
-			Status:       c.Response().StatusCode(),
-			ResponseTime: time.Since(start).Milliseconds(),
-			UserID:       strings.Clone(getUserID(c, config)),
-			CreatedAt:    start.Format(time.RFC3339),
+			// Fiber strings point into the request buffer, which is reused once this
+			// handler returns. The data is buffered until the next flush, so every
+			// string must be copied or it is overwritten by later requests.
+			client.LogRequest(core.RequestData{
+				Hostname:     strings.Clone(getHostname(c, config)),
+				Path:         strings.Clone(getPath(c, config)),
+				IPAddress:    strings.Clone(getIPAddress(c, config)),
+				UserAgent:    strings.Clone(getUserAgent(c, config)),
+				Method:       strings.Clone(c.Method()),
+				Status:       status,
+				ResponseTime: time.Since(start).Milliseconds(),
+				UserID:       strings.Clone(getUserID(c, config)),
+				CreatedAt:    start.Format(time.RFC3339),
+			})
+		}()
+
+		// Fiber only turns a returned error into a response after every middleware
+		// has finished, so run the error handler here (as Fiber's own logger does)
+		// to record the status that is really sent.
+		if err := c.Next(); err != nil {
+			if err := c.App().ErrorHandler(c, err); err != nil {
+				_ = c.SendStatus(fiber.StatusInternalServerError)
+			}
 		}
-
-		client.LogRequest(data)
-
-		return err
+		panicked = false
+		return nil
 	}
 	return middleware, client
 }
