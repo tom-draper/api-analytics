@@ -71,9 +71,13 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
 		// New object reference so downstream user-agent set caches invalidate
 		cachedUserAgents = { ...cachedUserAgents, ...msg.userAgents };
 		// Out-of-period pages are cached for later period switches but don't
-		// affect the current view, so skip the re-aggregation + re-render.
-		if (!msg.reaggregate) return;
+		// affect the current view, so skip the re-aggregation + re-render. Their
+		// hostnames are still sent, to be offered in the hostname filter.
 		cachedHostnames = getHostnames(cachedRequests);
+		if (!msg.reaggregate) {
+			self.postMessage({ hostnames: cachedHostnames });
+			return;
+		}
 	}
 
 	if (!cachedRequests) return;
@@ -81,6 +85,6 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
 	const { current, previous } = getPeriodData(cachedRequests, msg.settings, cachedUserAgents);
 	cachedCurrent = current;
 	const aggregated = aggregate(current, previous, msg.settings);
-	const sendHostnames = msg.type === 'init' || (msg.type === 'append' && msg.reaggregate);
+	const sendHostnames = msg.type === 'init' || msg.type === 'append';
 	self.postMessage({ aggregated, hostnames: sendHostnames ? cachedHostnames : undefined });
 };

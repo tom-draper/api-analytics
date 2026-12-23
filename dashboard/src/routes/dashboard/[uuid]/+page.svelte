@@ -199,6 +199,7 @@
 				return;
 			}
 			if (msg.hostnames !== undefined) hostnames = msg.hostnames;
+			if (msg.aggregated === undefined) return;
 			// Defer the render by one rAF so the CSS animation isn't starved
 			// by the synchronous Plotly chart initialisation that follows
 			requestAnimationFrame(() => {
