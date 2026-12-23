@@ -9,6 +9,7 @@
 	import { page } from '$app/state';
 	import Lightning from '#components/Lightning.svelte';
 	import type { MonitorPeriod } from '#lib/period.js';
+	import { isDown } from '#lib/monitor.js';
 
 	const userID = formatUUID(page.params.uuid ?? '');
 
@@ -32,7 +33,6 @@
 
 	function setPeriod(value: MonitorPeriod) {
 		period = value;
-		error = false;
 	}
 
 	function toggleShowTrackNew() {
@@ -45,8 +45,6 @@
 
 	function removeMonitor(url: string) {
 		data = Object.fromEntries(Object.entries(data).filter(([key]) => key !== url));
-		// Reset error flag in case deleted monitor was the cause
-		error = false;
 	}
 
 	function allPending(data: MonitorData) {
@@ -87,7 +85,6 @@
 		}
 	}
 
-	let error = false;
 	const periods: MonitorPeriod[] = ['24h', '7d', '30d', '60d'];
 	let period = periods[1];
 	let data: MonitorData;
@@ -105,6 +102,8 @@
 
 	let intervalID: ReturnType<typeof setInterval>;
 
+	// Worked out from the data each time, so it clears once a monitor recovers
+	$: error = data ? Object.values(data).some((pings) => isDown(pings, period)) : false;
 	$: if (data) {
 		status = getStatus(data, error);
 		statusTitle = getStatusTitle(status);
@@ -225,7 +224,6 @@
 					{data}
 					{userID}
 					{period}
-					bind:anyError={error}
 					bind:notification
 					{removeMonitor}
 				/>

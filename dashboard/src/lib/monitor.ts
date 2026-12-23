@@ -91,3 +91,8 @@ export function bucketPings(
 			: toSample(ping)
 	);
 }
+
+/** Whether the most recent ping within the period failed. */
+export function isDown(pings: RawMonitorSample[], period: MonitorPeriod): boolean {
+	return bucketPings(pings, period).at(-1)?.label === 'error';
+}

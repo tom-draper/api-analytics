@@ -138,7 +138,6 @@
 		data,
 		userID,
 		period,
-		anyError = $bindable(false),
 		notification = $bindable(),
 		removeMonitor
 	}: {
@@ -146,7 +145,6 @@
 		data: MonitorData;
 		userID: string;
 		period: MonitorPeriod;
-		anyError: boolean;
 		notification: NotificationState;
 		removeMonitor: (url: string) => void;
 	} = $props();
@@ -165,7 +163,6 @@
 			separatedURL = separateURL(url);
 			samples = newSamples;
 			if (newStatus) currentStatus = newStatus;
-			if (newStatus === 'error') anyError = true;
 			uptime = newUptime;
 		}
 	});
