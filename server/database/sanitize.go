@@ -158,14 +158,47 @@ func ValidIPAddress(ipAddress string) bool {
 	return ip != nil
 }
 
-// cgnatRange is the 100.64.0.0/10 carrier-grade NAT block (RFC 6598), which
-// net.IP.IsPrivate does not cover but which is not publicly routable.
-var cgnatRange = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+// reservedRanges are blocks that aren't publicly routable, or that can lead to
+// an address that isn't, and that the net.IP methods don't cover.
+var reservedRanges = parseCIDRs(
+	"0.0.0.0/8",       // this network
+	"100.64.0.0/10",   // carrier-grade NAT
+	"192.0.0.0/24",    // IETF protocol assignments
+	"192.0.2.0/24",    // documentation
+	"192.88.99.0/24",  // 6to4 relay
+	"198.18.0.0/15",   // benchmarking
+	"198.51.100.0/24", // documentation
+	"203.0.113.0/24",  // documentation
+	"240.0.0.0/4",     // reserved, including broadcast
+	"::/96",           // IPv4-compatible
+	"64:ff9b:1::/48",  // local-use NAT64
+	"100::/64",        // discard
+	"2001::/32",       // Teredo, embeds an IPv4 address
+	"2001:db8::/32",   // documentation
+	"2002::/16",       // 6to4, embeds an IPv4 address
+	"fec0::/10",       // site-local
+)
+
+// nat64Range maps the whole of IPv4, so its addresses are as public as the IPv4
+// address they end with. Hosts with only IPv6 reach IPv4 sites through it.
+var nat64Range = parseCIDRs("64:ff9b::/96")[0]
+
+func parseCIDRs(cidrs ...string) []*net.IPNet {
+	ranges := make([]*net.IPNet, len(cidrs))
+	for i, cidr := range cidrs {
+		_, ipNet, err := net.ParseCIDR(cidr)
+		if err != nil {
+			panic(err)
+		}
+		ranges[i] = ipNet
+	}
+	return ranges
+}
 
 // IsPublicIP reports whether ip is a globally routable public address. It
 // returns false for loopback, unspecified, link-local (including the
 // 169.254.169.254 cloud metadata endpoint), private (RFC 1918 and IPv6 ULA),
-// carrier-grade NAT and multicast addresses. It is the single source of truth
+// multicast and other reserved addresses. It is the single source of truth
 // for SSRF address filtering, used both to validate monitor URLs on submission
 // and to guard the monitor pinger's outbound dialer.
 func IsPublicIP(ip net.IP) bool {
@@ -175,8 +208,13 @@ func IsPublicIP(ip net.IP) bool {
 		ip.IsPrivate() {
 		return false
 	}
-	if ip4 := ip.To4(); ip4 != nil && cgnatRange.Contains(ip4) {
-		return false
+	if nat64Range.Contains(ip) {
+		return IsPublicIP(ip[12:16])
+	}
+	for _, reserved := range reservedRanges {
+		if reserved.Contains(ip) {
+			return false
+		}
 	}
 	return true
 }
