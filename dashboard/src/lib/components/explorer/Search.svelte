@@ -1,7 +1,25 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import Lightning from '#components/Lightning.svelte';
 
+	let { query = $bindable() }: { query: string } = $props();
+
+	// Wait for a pause in typing, as each search covers every request
+	const searchDelay = 200;
+	let timeout: ReturnType<typeof setTimeout> | undefined;
+
+	function search(value: string, delay: number) {
+		clearTimeout(timeout);
+		timeout = setTimeout(() => {
+			query = value;
+		}, delay);
+	}
+
+	onDestroy(() => clearTimeout(timeout));
+
 	const placeholderExamples = [
+		'/api/users',
+		'path:/api/*',
 		'status:200',
 		'status:201',
 		'status:400',
@@ -22,7 +40,7 @@
 		'hostname:example3.com',
 		'location:US',
 		'location:FR',
-		'location:UK',
+		'location:GB',
 		'location:AU',
 		'location:IN',
 		'user_id:72fd8db2-a64d-40a2-9bf7-1149ad0feea7',
@@ -56,8 +74,14 @@
 	</div>
 	<input
 		type="text"
-		name=""
-		id=""
+		aria-label="Search requests"
+		autocomplete="off"
+		spellcheck="false"
+		value={query}
+		oninput={(e) => search(e.currentTarget.value, searchDelay)}
+		onkeydown={(e) => {
+			if (e.key === 'Enter') search(e.currentTarget.value, 0);
+		}}
 		placeholder={getPlaceholder()}
 		class="m-auto h-[36px] w-full border border-solid border-[var(--border)] text-[14px] bg-[var(--background)] pl-10 text-left"
 	/>

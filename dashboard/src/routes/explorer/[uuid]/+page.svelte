@@ -10,6 +10,7 @@
 	import Viewer from '#components/explorer/Viewer.svelte';
 	import { statusBad, statusError, statusRedirect, statusSuccess } from '#lib/status.js';
 	import { defaultFilter, extendFilter, type Filter } from '#lib/filter.js';
+	import { searchRequests } from '#lib/search.js';
 	import { nextDay, toDay } from '#lib/date.js';
 
 	const userID = formatUUID(page.params.uuid ?? '');
@@ -154,6 +155,8 @@
 	let data = $state.raw<DashboardData>({ requests: [], userAgents: {} });
 	let filteredRequests = $state.raw<RequestsData>([]);
 	let filter = $state<Filter>(defaultFilter([]));
+	let query = $state('');
+	const matchingRequests = $derived(searchRequests(filteredRequests, data.userAgents, query));
 
 	$effect(() => {
 		if (data && filter) {
@@ -191,6 +194,6 @@
 <main>
 	<div class="flex">
 		<Navigation bind:data bind:filteredRequests bind:filter />
-		<Viewer {data} filteredData={filteredRequests} />
+		<Viewer {data} filteredData={matchingRequests} bind:query />
 	</div>
 </main>
