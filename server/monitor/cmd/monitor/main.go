@@ -128,7 +128,7 @@ func pingMonitors(ctx context.Context, db *database.DB, alerter *alert.Alerter) 
 	shuffle(monitored)
 
 	results := pingMonitored(ctx, monitored)
-	pings := successfulPings(results)
+	pings := pingRows(results)
 	log.Info(fmt.Sprintf("completed %d pings", len(pings)))
 
 	// Alert on any up/down transitions before touching the database, so a DB
@@ -142,20 +142,22 @@ func pingMonitors(ctx context.Context, db *database.DB, alerter *alert.Alerter) 
 	log.Info(fmt.Sprintf("uploaded %d pings", len(pings)))
 }
 
-// successfulPings turns the reachable results into rows for upload.
-func successfulPings(results []pingResult) []PingsRow {
+// pingRows turns ping results into rows for upload. A URL that couldn't be
+// reached is stored with status 0, which the dashboard shows as "No response";
+// without a row, its last successful ping would keep it looking online.
+func pingRows(results []pingResult) []PingsRow {
 	pings := make([]PingsRow, 0, len(results))
 	for _, r := range results {
-		if r.err != nil {
-			continue
+		row := PingsRow{
+			APIKey:    r.monitor.APIKey,
+			URL:       r.monitor.URL,
+			CreatedAt: time.Now(),
 		}
-		pings = append(pings, PingsRow{
-			APIKey:       r.monitor.APIKey,
-			URL:          r.monitor.URL,
-			ResponseTime: int(r.elapsed.Milliseconds()),
-			Status:       r.status,
-			CreatedAt:    time.Now(),
-		})
+		if r.err == nil {
+			row.ResponseTime = int(r.elapsed.Milliseconds())
+			row.Status = r.status
+		}
+		pings = append(pings, row)
 	}
 	return pings
 }
@@ -258,8 +260,6 @@ func pingMonitored(ctx context.Context, monitored []MonitorRow) []pingResult {
 
 			status, elapsed, err := ping(ctx, client, m.URL, m.Secure, m.Ping)
 			if err != nil {
-				// An unreachable URL is recorded as a result (for alerting) but
-				// not stored as a ping row.
 				log.Error(err.Error())
 			}
 

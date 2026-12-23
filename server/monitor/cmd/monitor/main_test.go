@@ -20,11 +20,14 @@ func sampleResults() []pingResult {
 	}
 }
 
-func TestSuccessfulPingsDropsUnreachable(t *testing.T) {
-	pings := successfulPings(sampleResults())
+func TestPingRowsIncludesUnreachable(t *testing.T) {
+	pings := pingRows(sampleResults())
 
-	if len(pings) != 1 {
-		t.Fatalf("expected 1 stored ping (the reachable one), got %d", len(pings))
+	if len(pings) != 2 {
+		t.Fatalf("expected a stored ping for every result, got %d", len(pings))
+	}
+	if down := pings[1]; down.URL != "https://down.example" || down.Status != 0 || down.ResponseTime != 0 {
+		t.Errorf("unreachable ping = %+v, want status 0 and response time 0", down)
 	}
 	p := pings[0]
 	if p.URL != "https://up.example" || p.APIKey != "key-1" {
