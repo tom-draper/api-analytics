@@ -40,7 +40,7 @@ async fn index() -> Result<impl Responder> {
 async fn main() -> std::io::Result<()> {
     HttpServer::new(|| {
         App::new()
-            .wrap(Analytics::new("YOUR-API-KEY"))  // Add middleware
+            .wrap(Analytics::new("YOUR-API-KEY".to_string()))  // Add middleware
             .service(index)
     })
     .bind(("127.0.0.1", 8080))?

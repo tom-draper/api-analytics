@@ -42,7 +42,7 @@ fn root() -> Json<JsonData> {
 fn rocket() -> _ {
     rocket::build()
         .mount("/", routes![root])
-        .attach(Analytics::new("YOUR-API-KEY"))
+        .attach(Analytics::new("YOUR-API-KEY".to_string()))
 }
 ```
 

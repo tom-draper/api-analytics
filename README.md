@@ -236,7 +236,7 @@ async fn index() -> Result<impl Responder> {
 async fn main() -> std::io::Result<()> {
     HttpServer::new(|| {
         App::new()
-            .wrap(Analytics::new("YOUR-API-KEY"))  // Add middleware
+            .wrap(Analytics::new("YOUR-API-KEY".to_string()))  // Add middleware
             .service(index)
     })
     .bind(("127.0.0.1", 8080))?
@@ -275,7 +275,7 @@ async fn root() -> Json<JsonData> {
 async fn main() {
     let app = Router::new()
         .route("/", get(root))
-        .layer(Analytics::new("YOUR-API-KEY"));
+        .layer(Analytics::new("YOUR-API-KEY".to_string()));
 
     let addr = SocketAddr::from(([127, 0, 0, 1], 8080));
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
