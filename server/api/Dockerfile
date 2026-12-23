@@ -1,6 +1,9 @@
 # Build stage
 FROM golang:1.26-alpine AS builder
 
+# Set by BuildKit to the architecture the image is built for
+ARG TARGETARCH
+
 RUN apk add --no-cache ca-certificates tzdata
 
 WORKDIR /build
@@ -18,7 +21,7 @@ COPY database/ ./database/
 COPY api/ ./api/
 
 WORKDIR /build/api
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build \
     -trimpath \
     -ldflags='-w -s -extldflags "-static"' \
     -o api ./cmd/api
