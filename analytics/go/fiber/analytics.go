@@ -49,15 +49,18 @@ func AnalyticsWithClient(apiKey string, config *Config) (func(c *fiber.Ctx) erro
 		start := time.Now()
 		err := c.Next()
 
+		// Fiber strings point into the request buffer, which is reused once this
+		// handler returns. The data is buffered until the next flush, so every
+		// string must be copied or it is overwritten by later requests.
 		data := core.RequestData{
-			Hostname:     getHostname(c, config),
-			Path:         getPath(c, config),
-			IPAddress:    getIPAddress(c, config),
-			UserAgent:    getUserAgent(c, config),
-			Method:       c.Method(),
+			Hostname:     strings.Clone(getHostname(c, config)),
+			Path:         strings.Clone(getPath(c, config)),
+			IPAddress:    strings.Clone(getIPAddress(c, config)),
+			UserAgent:    strings.Clone(getUserAgent(c, config)),
+			Method:       strings.Clone(c.Method()),
 			Status:       c.Response().StatusCode(),
 			ResponseTime: time.Since(start).Milliseconds(),
-			UserID:       getUserID(c, config),
+			UserID:       strings.Clone(getUserID(c, config)),
 			CreatedAt:    start.Format(time.RFC3339),
 		}
 

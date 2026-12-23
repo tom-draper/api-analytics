@@ -485,3 +485,44 @@ func readBody(resp *http.Response) (string, error) {
 	}
 	return buffer.String(), nil
 }
+
+// Fiber reuses its request buffers between requests, so buffered data must not
+// alias them.
+func TestFiberBufferedRequestsAreNotOverwritten(t *testing.T) {
+	config := NewConfig()
+	config.GetUserID = func(c *fiber.Ctx) string { return c.Get("X-User") }
+	mockServer := NewMockAnalyticsServer()
+	defer mockServer.Close()
+	config.ServerURL = mockServer.URL()
+
+	app := fiber.New(fiber.Config{DisableStartupMessage: true})
+	handler, client := AnalyticsWithClient("test-api-key", config)
+	app.Use(handler)
+	app.Get("/*", func(c *fiber.Ctx) error { return c.SendString("OK") })
+
+	const count = 20
+	for i := range count {
+		id := string(rune('a' + i))
+		req := httptest.NewRequest(http.MethodGet, "/path-"+id, nil)
+		req.Header.Set("User-Agent", "agent-"+id)
+		req.Header.Set("X-User", "user-"+id)
+		req.Header.Set("X-Real-IP", "ip-"+id)
+		req.Host = "host-" + id
+		if _, err := app.Test(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	client.Shutdown()
+
+	requests := mockServer.GetRequests()
+	if len(requests) != count {
+		t.Fatalf("Expected %d logged requests, got %d", count, len(requests))
+	}
+	for i, r := range requests {
+		id := string(rune('a' + i))
+		if r.Path != "/path-"+id || r.UserAgent != "agent-"+id || r.UserID != "user-"+id ||
+			r.IPAddress != "ip-"+id || r.Hostname != "host-"+id {
+			t.Errorf("Request %d was corrupted: %+v", i, r)
+		}
+	}
+}
