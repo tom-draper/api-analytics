@@ -29,11 +29,21 @@ public class AnalyticsService : IDisposable
     private readonly ILogger<AnalyticsService> _logger;
     private readonly HttpClient _httpClient;
     private readonly ConcurrentQueue<RequestData> _requests = new();
+    // The batch being uploaded, kept until the logger accepts or rejects it.
+    // Only accessed while holding _flushSemaphore.
+    private List<RequestData> _unsent = new();
     private readonly Timer _flushTimer;
     private readonly SemaphoreSlim _flushSemaphore = new(1, 1);
     private bool _disposed = false;
     private static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan HttpTimeout = TimeSpan.FromSeconds(10);
+    // The most requests the logger stores from a single post; it silently
+    // discards the rest.
+    private const int MaxBatchSize = 2000;
+    // Bounds memory use during an outage or a burst of traffic. A full buffer is
+    // five posts, which stays within the logger's limit of ten per minute for
+    // each API key.
+    private const int MaxBuffered = 5 * MaxBatchSize;
 
     public AnalyticsService(string apiKey, Config config, ILogger<AnalyticsService> logger)
     {
@@ -105,10 +115,12 @@ public class AnalyticsService : IDisposable
         }
     }
 
-    private async Task PostRequestsAsync(List<RequestData> requests)
+    // Uploads one batch. Returns false after a temporary failure, when the batch
+    // should be kept and tried again later.
+    private async Task<bool> PostRequestsAsync(List<RequestData> requests)
     {
         if (string.IsNullOrEmpty(_apiKey) || requests.Count == 0)
-            return;
+            return true;
 
         var payload = new Payload
         {
@@ -123,29 +135,60 @@ public class AnalyticsService : IDisposable
             var json = JsonSerializer.Serialize(payload);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            var response = await _httpClient.PostAsync(GetEndpointUrl(), content);
+            using var response = await _httpClient.PostAsync(GetEndpointUrl(), content);
 
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Failed to post analytics data. Status: {StatusCode}, Reason: {ReasonPhrase}",
                     response.StatusCode, response.ReasonPhrase);
+
+                // Client errors such as an invalid API key fail the same way every
+                // time, so retrying them would only hold on to the memory.
+                var status = (int)response.StatusCode;
+                return status is >= 400 and < 500 and not 408 and not 429;
             }
-            else
-            {
-                _logger.LogDebug("Successfully posted {Count} analytics requests", requests.Count);
-            }
+
+            _logger.LogDebug("Successfully posted {Count} analytics requests", requests.Count);
+            return true;
         }
         catch (TaskCanceledException ex) when (ex.InnerException is TimeoutException)
         {
             _logger.LogWarning("Timeout occurred while posting analytics data: {Message}", ex.Message);
+            return false;
         }
         catch (HttpRequestException ex)
         {
             _logger.LogWarning("HTTP error occurred while posting analytics data: {Message}", ex.Message);
+            return false;
         }
         catch (Exception ex)
         {
+            // Not a network failure, so it would most likely happen again.
             _logger.LogError(ex, "Unexpected error occurred while posting analytics data");
+            return true;
+        }
+    }
+
+    // Uploads everything buffered, in batches the logger accepts in full. Stops at
+    // the first temporary failure, as the batches after it would most likely fail
+    // too. The caller must hold _flushSemaphore.
+    private async Task PostBufferedAsync()
+    {
+        // Take only what is buffered now. Requests logged during an upload wait for
+        // the next flush, or busy traffic would cause a stream of small posts.
+        var remaining = _requests.Count;
+        while (remaining > 0 || _unsent.Count > 0)
+        {
+            while (_unsent.Count < MaxBatchSize && remaining > 0 && _requests.TryDequeue(out var request))
+            {
+                _unsent.Add(request);
+                remaining--;
+            }
+
+            if (!await PostRequestsAsync(_unsent))
+                return;
+
+            _unsent = new List<RequestData>();
         }
     }
 
@@ -156,12 +199,7 @@ public class AnalyticsService : IDisposable
 
         try
         {
-            var requestsToFlush = new List<RequestData>();
-            while (_requests.TryDequeue(out var request))
-                requestsToFlush.Add(request);
-
-            if (requestsToFlush.Count > 0)
-                await PostRequestsAsync(requestsToFlush);
+            await PostBufferedAsync();
         }
         catch (Exception ex)
         {
@@ -175,7 +213,7 @@ public class AnalyticsService : IDisposable
 
     public void LogRequest(RequestData requestData)
     {
-        if (string.IsNullOrEmpty(_apiKey))
+        if (string.IsNullOrEmpty(_apiKey) || _requests.Count >= MaxBuffered)
             return;
 
         _requests.Enqueue(requestData);
@@ -292,12 +330,7 @@ public class AnalyticsService : IDisposable
         await _flushSemaphore.WaitAsync();
         try
         {
-            var allRequests = new List<RequestData>();
-            while (_requests.TryDequeue(out var request))
-                allRequests.Add(request);
-
-            if (allRequests.Count > 0)
-                await PostRequestsAsync(allRequests);
+            await PostBufferedAsync();
         }
         finally
         {
