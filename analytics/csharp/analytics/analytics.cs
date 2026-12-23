@@ -367,10 +367,21 @@ public class AnalyticsMiddleware
     {
         var watch = Stopwatch.StartNew();
         var createdAt = DateTime.UtcNow;
+        int? exceptionStatus = null;
 
         try
         {
             await _next(context);
+        }
+        catch (Exception ex)
+        {
+            // The response is only given its error status after the exception has
+            // left this middleware, so at this point it still reads 200.
+            if (!context.Response.HasStarted)
+                exceptionStatus = ex is BadHttpRequestException badRequest
+                    ? badRequest.StatusCode
+                    : StatusCodes.Status500InternalServerError;
+            throw;
         }
         finally
         {
@@ -379,6 +390,8 @@ public class AnalyticsMiddleware
             try
             {
                 var requestData = _analyticsService.CreateRequestData(context, watch.ElapsedMilliseconds, createdAt);
+                if (exceptionStatus.HasValue)
+                    requestData.Status = exceptionStatus.Value;
                 _analyticsService.LogRequest(requestData);
             }
             catch (Exception ex)
