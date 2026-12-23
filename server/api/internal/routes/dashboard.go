@@ -221,6 +221,7 @@ func getRequestsHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 
 		allRequests := make([][11]any, 0)
 		allUserAgentIDs := make(map[int]struct{})
+		hasMore := false
 		currentPage := 1
 		if targetPage != 0 {
 			currentPage = targetPage
@@ -244,7 +245,13 @@ func getRequestsHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 
 			currentPage++
 
-			if targetPage != 0 || count+skipped < cfg.PageSize {
+			// As in the paginated route, a full page means another may follow.
+			fullPage := count+skipped >= cfg.PageSize
+			if targetPage != 0 {
+				hasMore = fullPage
+				break
+			}
+			if !fullPage {
 				break
 			}
 			if len(allRequests) >= cfg.MaxLoad {
@@ -254,10 +261,9 @@ func getRequestsHandler(db *database.DB, cfg *config.Config) gin.HandlerFunc {
 			}
 		}
 
-		// This handler returns the complete set it intends to (a full load, or a
-		// single requested page capped at MaxLoad), so there is never a further
-		// page to fetch through it.
-		if err := sendDashboardResponse(c, db, ctx, apiKey, allRequests, allUserAgentIDs, false); err != nil {
+		// A full load returns everything it intends to, capped at MaxLoad, so
+		// only a single requested page can have more after it.
+		if err := sendDashboardResponse(c, db, ctx, apiKey, allRequests, allUserAgentIDs, hasMore); err != nil {
 			return
 		}
 
