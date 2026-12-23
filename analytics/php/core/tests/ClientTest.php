@@ -53,7 +53,10 @@ class ClientTest extends TestCase
 
     public function testLogRequestAddsToBuffer(): void
     {
-        $client = new Client('test-api-key', 'TestFramework');
+        $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
+
+        $client = new Client('test-api-key', 'TestFramework', $config);
 
         $requestData = new RequestData(
             'hostname',

@@ -72,6 +72,7 @@ class E2ETest extends TestCase
     public function testFullPayloadFormat(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('test-api-key-12345', $config);
 
         // Simulate a request context (like $_SERVER)
@@ -140,6 +141,7 @@ class E2ETest extends TestCase
     public function testPrivacyLevel2HidesIp(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $config->privacyLevel = 2;
 
         $analytics = new Analytics('test-api-key', $config);
@@ -164,6 +166,7 @@ class E2ETest extends TestCase
     public function testPrivacyLevel1StillSendsIp(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $config->privacyLevel = 1;
 
         $analytics = new Analytics('test-api-key', $config);
@@ -188,6 +191,7 @@ class E2ETest extends TestCase
     public function testCloudflareIpHeaderPrecedence(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('test-api-key', $config);
 
         $serverContext = [
@@ -212,6 +216,7 @@ class E2ETest extends TestCase
     public function testXForwardedForPrecedenceOverXRealIp(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('test-api-key', $config);
 
         $serverContext = [
@@ -235,6 +240,7 @@ class E2ETest extends TestCase
     public function testCustomUserIdMapper(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $config->setGetUserId(function (array $ctx) {
             return $ctx['HTTP_X_API_KEY'] ?? null;
         });
@@ -260,6 +266,7 @@ class E2ETest extends TestCase
     public function testBatchedRequests(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('test-api-key', $config);
 
         // Log multiple requests
@@ -291,6 +298,7 @@ class E2ETest extends TestCase
     public function testDifferentHttpMethods(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('test-api-key', $config);
 
         $methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -317,6 +325,7 @@ class E2ETest extends TestCase
     public function testDifferentStatusCodes(): void
     {
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('test-api-key', $config);
 
         $statusCodes = [200, 201, 204, 400, 401, 403, 404, 500, 502, 503];
@@ -362,6 +371,7 @@ class E2ETest extends TestCase
         // }
 
         $config = new Config();
+        $config->serverUrl = 'http://localhost:99999/'; // Prevent actual requests
         $analytics = new Analytics('my-api-key', $config);
 
         $serverContext = [
