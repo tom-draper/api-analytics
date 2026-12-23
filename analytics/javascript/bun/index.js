@@ -32,19 +32,26 @@ export function bunAnalytics(apiKey, handler, config = new Config()) {
 	const analytics = new Analytics(apiKey, "Bun", config);
 	return async (req) => {
 		const start = performance.now();
-		const response = await handler(req);
-		const url = new URL(req.url);
-		analytics.logRequest({
-			hostname: url.hostname,
-			ip_address: getIPAddress(req, config),
-			user_agent: req.headers.get("user-agent") ?? "",
-			path: url.pathname,
-			status: response.status,
-			method: req.method,
-			response_time: Math.round(performance.now() - start),
-			user_id: config.getUserID(req),
-			created_at: new Date().toISOString(),
-		});
-		return response;
+		// Bun answers with a 500 if the handler throws.
+		let status = 500;
+		try {
+			const response = await handler(req);
+			// Undefined when the request was upgraded to a WebSocket.
+			status = response?.status ?? 101;
+			return response;
+		} finally {
+			const url = new URL(req.url);
+			analytics.logRequest({
+				hostname: url.hostname,
+				ip_address: getIPAddress(req, config),
+				user_agent: req.headers.get("user-agent") ?? "",
+				path: url.pathname,
+				status,
+				method: req.method,
+				response_time: Math.round(performance.now() - start),
+				user_id: config.getUserID(req),
+				created_at: new Date().toISOString(),
+			});
+		}
 	};
 }
