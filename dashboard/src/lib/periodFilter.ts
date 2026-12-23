@@ -182,7 +182,7 @@ export function getPeriodData(
 }
 
 export function getHostnames(data: RequestsData): string[] {
-	const freq: ValueCount = {};
+	const freq: ValueCount = Object.create(null);
 	for (let i = 0; i < data.length; i++) {
 		const hostname = data[i][ColumnIndex.Hostname];
 		if (!hostname) continue;

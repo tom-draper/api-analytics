@@ -263,16 +263,18 @@ export function aggregate(
 
 	const rtFreq: { [rt: number]: number } = {};
 
-	const versionCount: { [v: string]: number } = {};
+	// Keyed by values taken from requests, so these have no prototype: a user ID
+	// such as 'constructor' must not resolve to an inherited property.
+	const versionCount: { [v: string]: number } = Object.create(null);
 	let versionTypes = 0;
 	const pathVersionCache = new Map<string, string | null>();
 
 	const hourlyBuckets = new Array(24).fill(0);
 	const weekdayBuckets = new Array(7).fill(0);
-	const locationCount: { [loc: string]: number } = {};
-	const referrerCount: { [ref: string]: number } = {};
+	const locationCount: { [loc: string]: number } = Object.create(null);
+	const referrerCount: { [ref: string]: number } = Object.create(null);
 	let referrerAvailable = false;
-	const userIDCount: { [id: string]: number } = {};
+	const userIDCount: { [id: string]: number } = Object.create(null);
 	let userIDAvailable = false;
 	const endpointFreq: { [key: string]: { path: string; status: number; count: number } } = {};
 
@@ -283,7 +285,7 @@ export function aggregate(
 		requests: number;
 		locations: { [loc: string]: number };
 	};
-	const users: { [userID: string]: UserEntry } = {};
+	const users: { [userID: string]: UserEntry } = Object.create(null);
 	const uaIdCount: { [id: number]: number } = {};
 
 	// Reuse a single Date object for activity bucketing to avoid per-row allocation
