@@ -139,6 +139,8 @@
 					(filter.status.server && statusError(status))) &&
 				row[ColumnIndex.CreatedAt] >= startDate &&
 				row[ColumnIndex.CreatedAt] <= endDate &&
+				row[ColumnIndex.ResponseTime] >= filter.responseTime[0] &&
+				row[ColumnIndex.ResponseTime] <= filter.responseTime[1] &&
 				filter.methods[row[ColumnIndex.Method]] &&
 				filter.hostnames[row[ColumnIndex.Hostname]]
 			) {
