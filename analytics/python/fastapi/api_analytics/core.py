@@ -9,6 +9,12 @@ import requests
 
 DEFAULT_SERVER_URL = "https://www.apianalytics-server.com"
 FLUSH_INTERVAL_SECONDS = 60.0
+# The logger stores at most this many requests from a single post and silently
+# discards the rest.
+MAX_BATCH_SIZE = 2000
+# Bounds memory use during an outage. A full buffer takes five posts, which stays
+# within the logger's limit of ten per minute for each API key.
+MAX_BUFFERED = 5 * MAX_BATCH_SIZE
 
 _lock = threading.Lock()
 _requests: Dict[str, List[Dict]] = {}
@@ -44,7 +50,8 @@ def log_request(
             _requests[api_key] = []
             _last_posted[api_key] = datetime.now()
 
-        _requests[api_key].append(request_data)
+        if len(_requests[api_key]) < MAX_BUFFERED:
+            _requests[api_key].append(request_data)
         _meta[api_key] = (framework, privacy_level, server_url)
         now = datetime.now()
         if (now - _last_posted[api_key]).total_seconds() > FLUSH_INTERVAL_SECONDS:
@@ -111,6 +118,7 @@ def _post_requests(
     privacy_level: int,
     server_url: str,
 ) -> bool:
+    """Upload one batch. Returns False if it should be retried later."""
     url = _endpoint_url(server_url)
     logger.debug(f"Posting {len(requests_data)} logged requests to server: {url}")
 
@@ -126,7 +134,12 @@ def _post_requests(
             timeout=10,
         )
         logger.debug(f"Response from server ({response.status_code}): {response.text}")
-        return 200 <= response.status_code < 300
+        status = response.status_code
+        if 200 <= status < 300:
+            return True
+        # Client errors such as an invalid API key fail the same way every time,
+        # so the batch is dropped rather than retried.
+        return 400 <= status < 500 and status not in (408, 429)
     except Exception as e:
         logger.debug(f"Failed to post logs: {e}")
         return False
@@ -139,12 +152,17 @@ def _post_or_requeue(
     privacy_level: int,
     server_url: str,
 ):
-    """Upload a batch, restoring it ahead of newer requests on failure."""
-    if _post_requests(api_key, requests_data, framework, privacy_level, server_url):
-        return
+    """Upload requests, restoring unsent ones ahead of newer requests on failure."""
+    while requests_data:
+        batch = requests_data[:MAX_BATCH_SIZE]
+        if not _post_requests(api_key, batch, framework, privacy_level, server_url):
+            break
+        requests_data = requests_data[MAX_BATCH_SIZE:]
 
-    with _lock:
-        _requests[api_key] = requests_data + _requests.get(api_key, [])
+    if requests_data:
+        with _lock:
+            pending = requests_data + _requests.get(api_key, [])
+            _requests[api_key] = pending[:MAX_BUFFERED]
 
 
 def _endpoint_url(server_url: str) -> str:
