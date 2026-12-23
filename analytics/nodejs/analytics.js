@@ -391,6 +391,14 @@ function getIPAddress(req, config) {
 	return config.getIPAddress(req);
 }
 
+/**
+ * Reads a header from a Node.js-style request, or from a Hono request, which has
+ * a `header()` method in place of a `headers` object.
+ */
+function getHeader(req, name) {
+	return req.headers ? req.headers[name] : req.header(name);
+}
+
 class Mappers {
 	/**
 	 * Gets the hostname from the request, using the custom mapping function if
@@ -399,7 +407,7 @@ class Mappers {
 	 * @returns {string}
 	 */
 	static getHostname(req) {
-		return req.headers.host;
+		return getHeader(req, "host") ?? (req.headers ? "" : new URL(req.url).host);
 	}
 
 	/**
@@ -409,16 +417,16 @@ class Mappers {
 	 * @returns {string}
 	 */
 	static getIPAddress(req) {
-		if (req.headers["cf-connecting-ip"]) {
-			return req.headers["cf-connecting-ip"];
+		if (getHeader(req, "cf-connecting-ip")) {
+			return getHeader(req, "cf-connecting-ip");
 		}
-		if (req.headers["x-forwarded-for"]) {
-			return req.headers["x-forwarded-for"].split(",")[0].trim();
+		if (getHeader(req, "x-forwarded-for")) {
+			return getHeader(req, "x-forwarded-for").split(",")[0].trim();
 		}
-		if (req.headers["x-real-ip"]) {
-			return req.headers["x-real-ip"];
+		if (getHeader(req, "x-real-ip")) {
+			return getHeader(req, "x-real-ip");
 		}
-		return req.socket.remoteAddress;
+		return req.socket?.remoteAddress ?? null;
 	}
 
 	/**
@@ -428,7 +436,7 @@ class Mappers {
 	 * @returns {string}
 	 */
 	static getUserAgent(req) {
-		return req.headers["user-agent"];
+		return getHeader(req, "user-agent") ?? "";
 	}
 
 	/**
@@ -438,6 +446,8 @@ class Mappers {
 	 * @returns {string}
 	 */
 	static getPath(req) {
+		// Hono's request URL is absolute.
+		if (!req.headers) return req.path;
 		return req.url;
 	}
 
