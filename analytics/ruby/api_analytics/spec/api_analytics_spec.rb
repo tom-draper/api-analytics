@@ -222,8 +222,11 @@ RSpec.describe Analytics do
 
       it 'flushes buffer after 60 seconds have elapsed' do
         middleware.instance_variable_set(:@last_posted, Time.now - 61)
-        expect(middleware).to receive(:post_requests)
+        posted = Queue.new
+        allow(middleware).to receive(:post_requests) { posted.push(true) && nil }
         middleware.call(mock_env)
+        # The upload runs in its own thread.
+        Timeout.timeout(5) { posted.pop }
         expect(middleware.instance_variable_get(:@requests)).to be_empty
       end
 
