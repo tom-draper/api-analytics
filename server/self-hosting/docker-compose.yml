@@ -43,7 +43,7 @@ services:
       context: ..
       dockerfile: api/Dockerfile
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       db:
         condition: service_healthy
@@ -67,7 +67,7 @@ services:
       context: ..
       dockerfile: logger/Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
