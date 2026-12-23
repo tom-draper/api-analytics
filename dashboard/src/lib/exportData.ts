@@ -1,23 +1,20 @@
 import { ColumnIndex } from './consts';
 
+function escapeCSV(value: unknown): string {
+	if (value === null || value === undefined) return '';
+	if (typeof value === 'number') return String(value);
+
+	let str = value instanceof Date ? value.toISOString() : String(value);
+	// Paths, user agents and referrers are chosen by whoever sent the request.
+	// A leading quote stops spreadsheets from running them as formulas.
+	if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+	return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+}
+
 function convertLineToCSV(line: RequestsData[number], userAgents: UserAgents) {
-	let str = '';
-	for (let i = 0; i < line.length; i++) {
-		if (i > 0) {
-			str += ',';
-		}
-		if (i === ColumnIndex.UserAgent) {
-			// Commas in user agent strings will break the CSV
-			if (line[i] in userAgents) {
-				str += `"${userAgents[line[i]]}"`;
-			} else {
-				str += `""`;
-			}
-		} else {
-			str += line[i];
-		}
-	}
-	return str;
+	return Array.from(line as ArrayLike<unknown>, (value, i) =>
+		escapeCSV(i === ColumnIndex.UserAgent ? userAgents[value as number] : value)
+	).join(',');
 }
 
 function convertToCSV(data: RequestsData, columns: string[], userAgents: UserAgents) {
@@ -44,5 +41,7 @@ export default function exportCSV(data: RequestsData, columns: string[], userAge
 		document.body.appendChild(link);
 		link.click();
 		document.body.removeChild(link);
+		// Revoking straight away can cancel the download in some browsers
+		setTimeout(() => URL.revokeObjectURL(url), 60000);
 	}
 }
