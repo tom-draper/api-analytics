@@ -65,28 +65,13 @@ func (c *Client) DeleteUser(apiKey string, force bool) {
 }
 
 // deleteUser removes a user and all their associated data from every table,
-// without prompting.
+// without prompting. It runs in one transaction, so a failure leaves the user
+// as they were.
 func (c *Client) deleteUser(apiKey string) {
-	ctx := context.Background()
-	deleteFromTables := []struct {
-		name       string
-		deleteFunc func(context.Context, string) error
-	}{
-		{"requests", c.db.DeleteRequests},
-		{"monitors", c.db.DeleteMonitors},
-		{"pings", c.db.DeletePings},
-		{"users", c.db.DeleteUser},
+	if err := c.db.DeleteUserAccount(context.Background(), apiKey); err != nil {
+		log.Printf("Failed to delete user %s: %v", apiKey, err)
+		return
 	}
-
-	for _, table := range deleteFromTables {
-		err := table.deleteFunc(ctx, apiKey)
-		if err != nil {
-			log.Printf("Failed to delete user from '%s' table: %v", table.name, err)
-			return
-		}
-		log.Printf("User deleted from table '%s'.\n", table.name)
-	}
-
 	log.Printf("User %s deletion successful.\n", apiKey)
 }
 

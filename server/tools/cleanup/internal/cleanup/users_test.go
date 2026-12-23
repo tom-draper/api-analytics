@@ -89,3 +89,35 @@ func TestExpiredUsers(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteExpiredUsers(t *testing.T) {
+	c := newTestClient(t)
+	apiKey := newTestUser(t, c, 36500, 36500)
+	addRequest(t, c, apiKey, 36000)
+
+	// An expiry this long only matches the user created above
+	expiry := 35000 * 24 * time.Hour
+	count := func() (users int, requests int) {
+		t.Helper()
+		err := c.db.Pool.QueryRow(c.ctx, `SELECT (SELECT COUNT(*) FROM users WHERE api_key = $1),
+			(SELECT COUNT(*) FROM requests WHERE api_key = $1)`, apiKey).Scan(&users, &requests)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return users, requests
+	}
+
+	if err := c.DeleteExpiredUsers(expiry, false); err != nil {
+		t.Fatal(err)
+	}
+	if users, requests := count(); users != 1 || requests != 1 {
+		t.Errorf("dry run left %d users and %d requests, want 1 and 1", users, requests)
+	}
+
+	if err := c.DeleteExpiredUsers(expiry, true); err != nil {
+		t.Fatal(err)
+	}
+	if users, requests := count(); users != 0 || requests != 0 {
+		t.Errorf("deletion left %d users and %d requests, want 0 and 0", users, requests)
+	}
+}
