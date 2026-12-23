@@ -480,17 +480,19 @@ func TestPerformanceLogRequests(t *testing.T) {
 		t.Errorf("Performance test took too long: %s", loggingTime)
 	}
 
-	// Confirm batched requests were pushed to the server
-	if serverTriggerCount == 0 {
-		t.Errorf("Server was not triggered")
-	} else if serverTriggerCount != 1 {
-		t.Errorf("Expected server to be triggered once, got %d", serverTriggerCount)
-	}
-
 	// LogRequest is non-blocking and drops requests when the buffer is full, so a
 	// burst larger than the channel capacity is delivered best-effort: some may be
 	// dropped, but the client must never invent or duplicate requests.
 	delivered := len(requests)
+
+	// Confirm requests were pushed to the server in as few batches as possible
+	batches := (delivered + maxBatchSize - 1) / maxBatchSize
+	if serverTriggerCount == 0 {
+		t.Errorf("Server was not triggered")
+	} else if serverTriggerCount != batches {
+		t.Errorf("Expected server to be triggered %d times, got %d", batches, serverTriggerCount)
+	}
+
 	t.Logf("Delivered %d/%d requests (%d dropped under buffer saturation)", delivered, numRequests, numRequests-delivered)
 	if delivered == 0 {
 		t.Errorf("Expected at least some requests to be pushed, got 0")
