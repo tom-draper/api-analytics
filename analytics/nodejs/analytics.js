@@ -328,21 +328,31 @@ export function koaAnalytics(apiKey, config = new Config()) {
 
 	return async (ctx, next) => {
 		const start = performance.now();
-		await next();
+		try {
+			await next();
+		} finally {
+			const requestData = {
+				hostname: config.getHostname(ctx),
+				ip_address: getIPAddress(ctx, config),
+				user_agent: config.getUserAgent(ctx),
+				path: config.getPath(ctx),
+				status: ctx.status,
+				method: ctx.method,
+				response_time: Math.round(performance.now() - start),
+				user_id: config.getUserID(ctx),
+				created_at: new Date().toISOString(),
+			};
 
-		const requestData = {
-			hostname: config.getHostname(ctx),
-			ip_address: getIPAddress(ctx, config),
-			user_agent: config.getUserAgent(ctx),
-			path: config.getPath(ctx),
-			status: ctx.status,
-			method: ctx.method,
-			response_time: Math.round(performance.now() - start),
-			user_id: config.getUserID(ctx),
-			created_at: new Date().toISOString(),
-		};
-
-		analytics.logRequest(requestData);
+			// Koa only turns a thrown error into a response after every middleware
+			// has returned, so the status is not known before the response is over.
+			const log = () => {
+				requestData.status = ctx.res.statusCode;
+				analytics.logRequest(requestData);
+			};
+			// The client may already have disconnected.
+			if (ctx.res.destroyed) log();
+			else ctx.res.once("close", log);
+		}
 	};
 }
 
