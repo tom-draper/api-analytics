@@ -448,7 +448,9 @@ class Mappers {
 	static getPath(req) {
 		// Hono's request URL is absolute.
 		if (!req.headers) return req.path;
-		return req.url;
+		// Query strings are left out: they can carry secrets, and would make every
+		// distinct query a separate endpoint on the dashboard.
+		return req.url.split("?", 1)[0];
 	}
 
 	/**

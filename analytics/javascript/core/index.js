@@ -59,7 +59,9 @@ export class Mappers {
 	}
 
 	static getPath(req) {
-		return req.url;
+		// Query strings are left out: they can carry secrets, and would make every
+		// distinct query a separate endpoint on the dashboard.
+		return req.url.split("?", 1)[0];
 	}
 
 	static getUserID(_req) {

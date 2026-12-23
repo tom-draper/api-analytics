@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { Analytics } from "./index.js";
+import { Analytics, Mappers } from "./index.js";
 
 const request = {
 	hostname: "example.test",
@@ -104,4 +104,9 @@ test("the buffer is bounded", async (t) => {
 	for (let i = 0; i < 10_100; i++) await client.logRequest(request);
 
 	assert.equal(client.requests.length, 10_000);
+});
+
+test("the default path mapper drops the query string", () => {
+	assert.equal(Mappers.getPath({ url: "/users?token=secret&x=?" }), "/users");
+	assert.equal(Mappers.getPath({ url: "/users" }), "/users");
 });
