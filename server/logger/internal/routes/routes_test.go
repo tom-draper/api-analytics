@@ -22,6 +22,24 @@ func TestBodyLimitBytesScalesWithMaxInsert(t *testing.T) {
 	}
 }
 
+func TestLogRequestReportsOversizedBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	router := gin.New()
+	router.POST("/", bodyLimit(1024), logRequestHandler(nil, nil, nil, 10, 10, ""))
+
+	for body, want := range map[string]int{
+		`{"api_key": "` + strings.Repeat("a", 4096) + `"}`: 413,
+		`{"api_key": `: 400,
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("POST", "/", strings.NewReader(body)))
+		if w.Code != want {
+			t.Errorf("%d byte body got %d, want %d", len(body), w.Code, want)
+		}
+	}
+}
+
 func TestBodyLimitRejectsOversizedBody(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

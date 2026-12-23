@@ -59,7 +59,7 @@ func RegisterRouter(r *gin.RouterGroup, db *database.DB, geoIPDB *geoip2.Reader,
 
 // bodyLimit caps the request body so an oversized payload cannot be read into
 // memory. Once the limit is exceeded the bound reader errors, so the handler's
-// JSON bind fails and the request is rejected with 400.
+// JSON bind fails and the request is rejected with 413.
 func bodyLimit(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)

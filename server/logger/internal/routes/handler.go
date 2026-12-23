@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -153,9 +154,15 @@ func logRequestHandler(db *database.DB, geoIPDB *geoip2.Reader, cache *Cache, ra
 	return func(c *gin.Context) {
 		var payload Payload
 		if err := c.ShouldBindJSON(&payload); err != nil {
+			status := http.StatusBadRequest
 			msg := fmt.Sprintf("Invalid request data: %s", err.Error())
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				status = http.StatusRequestEntityTooLarge
+				msg = fmt.Sprintf("Request body too large. Maximum %d bytes.", tooLarge.Limit)
+			}
 			log.LogClientError(c.ClientIP(), "", msg)
-			c.JSON(http.StatusBadRequest, gin.H{"status": http.StatusBadRequest, "message": msg})
+			c.JSON(status, gin.H{"status": status, "message": msg})
 			return
 		}
 
