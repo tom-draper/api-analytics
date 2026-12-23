@@ -162,6 +162,12 @@ RSpec.describe Analytics do
       expect(data[:path]).to eq('/users')
     end
 
+    it 'replaces invalid bytes so the batch can be encoded' do
+      middleware.call(mock_env('HTTP_USER_AGENT' => "bad\xFFagent".b))
+      data = middleware.instance_variable_get(:@requests).first
+      expect(JSON.parse(data.to_json)['user_agent']).to eq("bad\uFFFDagent")
+    end
+
     it 'records the hostname' do
       middleware.call(mock_env('HTTP_HOST' => 'api.example.com'))
       data = middleware.instance_variable_get(:@requests).first

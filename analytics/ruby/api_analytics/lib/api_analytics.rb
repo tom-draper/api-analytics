@@ -77,6 +77,9 @@ module Analytics
           user_id: @config.get_user_id.call(env),
           created_at: Time.now.utc.iso8601
         }
+        # Rack values are raw bytes. A single invalid one, which any client can
+        # send, would make the whole batch fail to encode as JSON.
+        request_data.transform_values! { |v| v.is_a?(String) ? v.dup.force_encoding('UTF-8').scrub : v }
 
         log_request(request_data)
       rescue StandardError
