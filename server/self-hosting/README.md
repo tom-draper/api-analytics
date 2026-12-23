@@ -56,7 +56,7 @@ graph TD
 ### 1. Clone the repo
 
 ```bash
-git clone github.com/tom-draper/api-analytics
+git clone https://github.com/tom-draper/api-analytics
 cd api-analytics/server/self-hosting
 ```
 
@@ -274,7 +274,7 @@ curl -H "X-AUTH-TOKEN: <api-key>" https://your-domain.com/api/data
 
 ## Frontend Hosting
 
-The self-hosted backend works with `apianalytics.dev` out of the box. If you want to self-host the frontend too, set `SERVER_URL` to your backend URL as an environment variable, or update `SERVER_URL` in `src/lib/consts.ts`, then deploy using your preferred hosting provider.
+The self-hosted backend works with `apianalytics.dev` out of the box. If you want to self-host the frontend too, set `SERVER_URL` to your backend URL as an environment variable, or update `serverURL` in `src/lib/consts.ts`, then deploy using your preferred hosting provider.
 
 ---
 
