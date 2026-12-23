@@ -150,7 +150,9 @@ class Client
     private function sendRequest(array $payload): void
     {
         $url = $this->config->getApiEndpoint();
-        $json = json_encode($payload);
+        // A client can put invalid bytes in its path or user agent. Substitute
+        // them, because json_encode would otherwise reject the whole batch.
+        $json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE);
 
         if ($json === false) {
             return;
