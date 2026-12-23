@@ -334,7 +334,7 @@ export function aggregate(
 			activityMap.set(actTime, actEntry);
 		}
 		actEntry.requestCount++;
-		if (ipAddress) actEntry.users.add(ipAddress);
+		if (userID) actEntry.users.add(userID);
 		actEntry.totalRT += responseTime;
 		if (isSuccessful) actEntry.successCount++;
 
