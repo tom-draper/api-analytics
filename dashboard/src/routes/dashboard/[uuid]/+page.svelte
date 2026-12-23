@@ -101,7 +101,8 @@
 		if (inPeriod) {
 			data = { ...data, requests: data.requests.concat(body.requests) };
 		} else {
-			data.requests.push(...body.requests);
+			// Not push(...rows): a full page has more rows than a call can take arguments
+			for (const row of body.requests) data.requests.push(row);
 		}
 
 		dataStore.set(data);
