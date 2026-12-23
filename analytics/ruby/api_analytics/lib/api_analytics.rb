@@ -98,7 +98,8 @@ module Analytics
     # requests every FLUSH_INTERVAL seconds, so a partial batch is not held
     # indefinitely when traffic goes idle. It is started on the first request
     # (rather than at construction) so the thread lives in the worker process
-    # after a forking server (e.g. Puma with preload) spawns it.
+    # after a forking server (e.g. Puma with preload) spawns it. Whatever is left
+    # in the buffer is flushed when the process exits.
     def ensure_flusher
       return if @flusher_started
 
@@ -107,6 +108,11 @@ module Analytics
 
         @flusher_started = true
       end
+
+      # A process forked from this one inherits the handler along with a copy of
+      # the buffer, which it must not upload a second time.
+      pid = Process.pid
+      at_exit { flush if Process.pid == pid }
 
       Thread.new do
         loop do

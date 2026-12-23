@@ -7,6 +7,9 @@ RSpec.describe Analytics do
   let(:ok_app) { ->(_env) { [200, { 'Content-Type' => 'application/json' }, ['{"message":"Hello"}']] } }
   let(:api_key) { 'test-api-key' }
 
+  # Without this the test run would upload to the real server as it exits.
+  before { allow_any_instance_of(Analytics::Middleware).to receive(:at_exit) }
+
   def mock_env(overrides = {})
     Rack::MockRequest.env_for('/', {
       'REQUEST_METHOD' => 'GET',
@@ -96,6 +99,15 @@ RSpec.describe Analytics do
     subject(:middleware) { Analytics::Middleware.new(ok_app, api_key) }
 
     before { allow(middleware).to receive(:post_requests) }
+
+    it 'flushes the buffer when the process exits' do
+      handler = nil
+      allow(middleware).to receive(:at_exit) { |&block| handler = block }
+      middleware.call(mock_env)
+      expect(middleware).to receive(:post_requests).once
+      handler.call
+      expect(middleware.instance_variable_get(:@requests)).to be_empty
+    end
 
     it 'passes through status unchanged' do
       status, = middleware.call(mock_env)
