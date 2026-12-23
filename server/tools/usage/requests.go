@@ -185,18 +185,18 @@ func (c *Client) RequestsColumnSize(ctx context.Context) (RequestsColumnSizes, e
 	var size RequestsColumnSizes
 	query := `
 		SELECT
-			pg_size_pretty(sum(pg_column_size(request_id))) AS request_id,
-			pg_size_pretty(sum(pg_column_size(api_key))) AS api_key,
-			pg_size_pretty(sum(pg_column_size(path))) AS path,
-			pg_size_pretty(sum(pg_column_size(hostname))) AS hostname,
-			pg_size_pretty(sum(pg_column_size(ip_address))) AS ip_address,
-			pg_size_pretty(sum(pg_column_size(location))) AS location,
-			pg_size_pretty(sum(pg_column_size(user_agent_id))) AS user_agent_id,
-			pg_size_pretty(sum(pg_column_size(method))) AS method,
-			pg_size_pretty(sum(pg_column_size(status))) AS status,
-			pg_size_pretty(sum(pg_column_size(response_time))) AS response_time,
-			pg_size_pretty(sum(pg_column_size(framework))) AS framework,
-			pg_size_pretty(sum(pg_column_size(created_at))) AS created_at
+			pg_size_pretty(COALESCE(sum(pg_column_size(request_id)), 0)) AS request_id,
+			pg_size_pretty(COALESCE(sum(pg_column_size(api_key)), 0)) AS api_key,
+			pg_size_pretty(COALESCE(sum(pg_column_size(path)), 0)) AS path,
+			pg_size_pretty(COALESCE(sum(pg_column_size(hostname)), 0)) AS hostname,
+			pg_size_pretty(COALESCE(sum(pg_column_size(ip_address)), 0)) AS ip_address,
+			pg_size_pretty(COALESCE(sum(pg_column_size(location)), 0)) AS location,
+			pg_size_pretty(COALESCE(sum(pg_column_size(user_agent_id)), 0)) AS user_agent_id,
+			pg_size_pretty(COALESCE(sum(pg_column_size(method)), 0)) AS method,
+			pg_size_pretty(COALESCE(sum(pg_column_size(status)), 0)) AS status,
+			pg_size_pretty(COALESCE(sum(pg_column_size(response_time)), 0)) AS response_time,
+			pg_size_pretty(COALESCE(sum(pg_column_size(framework)), 0)) AS framework,
+			pg_size_pretty(COALESCE(sum(pg_column_size(created_at)), 0)) AS created_at
 		FROM requests;`
 
 	err := c.db.Pool.QueryRow(ctx, query).Scan(&size.RequestID, &size.APIKey, &size.Path, &size.Hostname, &size.IPAddress, &size.Location, &size.UserAgent, &size.Method, &size.Status, &size.ResponseTime, &size.Framework, &size.CreatedAt)
@@ -277,7 +277,7 @@ func (c *Client) TopLocations(ctx context.Context) ([]ColumnValueCount[any], err
 // AvgResponseTime returns the average response time of all requests
 func (c *Client) AvgResponseTime(ctx context.Context) (float64, error) {
 	var avg float64
-	query := "SELECT AVG(response_time) FROM requests;"
+	query := "SELECT COALESCE(AVG(response_time), 0) FROM requests;"
 	err := c.db.Pool.QueryRow(ctx, query).Scan(&avg)
 	if err != nil {
 		return 0.0, err

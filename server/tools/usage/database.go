@@ -22,9 +22,9 @@ func (c *Client) TableSize(ctx context.Context, table string) (string, error) {
 // TableColumnSize returns the size and percentage of a specific column in a table
 func (c *Client) TableColumnSize(ctx context.Context, table, column string) (totalSize, averageSize string, percentage float64, err error) {
 	query := fmt.Sprintf(`
-		SELECT pg_size_pretty(sum(pg_column_size(%s))) AS total_size,
-		       pg_size_pretty(avg(pg_column_size(%s))) AS average_size,
-		       sum(pg_column_size(%s)) * 100.0 / pg_total_relation_size('%s') AS percentage
+		SELECT pg_size_pretty(COALESCE(sum(pg_column_size(%s)), 0)) AS total_size,
+		       pg_size_pretty(COALESCE(avg(pg_column_size(%s)), 0)) AS average_size,
+		       COALESCE(sum(pg_column_size(%s)), 0) * 100.0 / pg_total_relation_size('%s') AS percentage
 		FROM %s;`, column, column, column, table, table)
 
 	err = c.db.Pool.QueryRow(ctx, query).Scan(&totalSize, &averageSize, &percentage)
