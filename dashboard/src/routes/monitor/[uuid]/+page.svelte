@@ -13,22 +13,20 @@
 
 	const userID = formatUUID(page.params.uuid ?? '');
 
-	async function fetchData() {
+	/** Returns null if the monitors could not be loaded. */
+	async function fetchData(): Promise<MonitorData | null> {
 		const url = getServerURL();
 
-		let data: MonitorData = {};
 		try {
 			const response = await fetch(`${url}/api/monitor/pings/${userID}`);
 			if (response.status === 200) {
-				data = await response.json();
+				return await response.json();
 			}
 		} catch (e) {
 			console.log(e);
 		}
 
-		console.log(data);
-
-		return data;
+		return null;
 	}
 
 	function setPeriod(value: MonitorPeriod) {
@@ -40,11 +38,11 @@
 	}
 
 	function addEmptyMonitor(url: string) {
-		data[url] = [];
+		data = { ...data, [url]: [] };
 	}
 
 	function removeMonitor(url: string) {
-		data = Object.fromEntries(Object.entries(data).filter(([key]) => key !== url));
+		data = Object.fromEntries(Object.entries(data ?? {}).filter(([key]) => key !== url));
 	}
 
 	function allPending(data: MonitorData) {
@@ -87,7 +85,8 @@
 
 	const periods: MonitorPeriod[] = ['24h', '7d', '30d', '60d'];
 	let period = periods[1];
-	let data: MonitorData;
+	let data: MonitorData | undefined;
+	let loadFailed = false;
 	let showTrackNew = false;
 	let notification: NotificationState = {
 		message: '',
@@ -114,10 +113,11 @@
 	}
 
 	onMount(async () => {
-		data = await fetchData();
+		const loaded = await fetchData();
+		loadFailed = loaded === null;
 
-		if (isDemo()) {
-			console.log(data);
+		if (loaded && isDemo()) {
+			const data = loaded;
 			data['https://persona-api.vercel.app/v1'] = data['https://www.google.com'];
 			delete data['https://www.google.com'];
 
@@ -126,9 +126,15 @@
 				data['https://persona-api.vercel.app/v1'][i].response_time = 0;
 			}
 		}
+		if (loaded) data = loaded;
 
 		const refreshData = async () => {
-			data = await fetchData();
+			const latest = await fetchData();
+			// Keep showing the last known data if a refresh fails
+			if (latest) {
+				data = latest;
+				loadFailed = false;
+			}
 		};
 
 		if (intervalID) {
@@ -228,6 +234,8 @@
 					{removeMonitor}
 				/>
 			{/each}
+		{:else if loadFailed}
+			<div class="load-failed">Failed to load monitors. Refresh the page to try again.</div>
 		{:else}
 			<div class="spinner">
 				<div class="loader"></div>
@@ -351,6 +359,11 @@
 	.active:hover {
 		background: var(--highlight) !important;
 		color: var(--dark-background) !important;
+	}
+	.load-failed {
+		margin: 3em 0 10em;
+		text-align: center;
+		color: var(--dim-text);
 	}
 	.spinner {
 		margin: 3em 0 10em;
