@@ -27,15 +27,23 @@ class Analytics(BaseHTTPMiddleware):
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
         start = time()
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            # Becomes a 500 response outside of this middleware.
+            self._log(request, 500, start)
+            raise
+        self._log(request, response.status_code, start)
+        return response
 
+    def _log(self, request: Request, status: int, start: float):
         request_data = {
             "hostname": self.config.get_hostname(request),
             "ip_address": self._get_ip_address(request),
             "path": self.config.get_path(request),
             "user_agent": self.config.get_user_agent(request),
             "method": request.method,
-            "status": response.status_code,
+            "status": status,
             "response_time": int((time() - start) * 1000),
             "user_id": self.config.get_user_id(request),
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -48,7 +56,6 @@ class Analytics(BaseHTTPMiddleware):
             self.config.privacy_level,
             self.config.server_url,
         )
-        return response
 
     class Mappers:
         @staticmethod

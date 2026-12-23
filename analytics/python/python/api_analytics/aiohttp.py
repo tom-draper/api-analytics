@@ -22,18 +22,14 @@ def add_middleware(app: web.Application, api_key: str, config: "Config" = None):
     if not config.server_url:
         logger.debug("Server URL is not set.")
 
-    @web.middleware
-    async def analytics_middleware(request: web.Request, handler) -> web.Response:
-        start = time()
-        response = await handler(request)
-
+    def log(request: web.Request, status: int, start: float):
         request_data = {
             "hostname": config.get_hostname(request),
             "ip_address": _get_ip_address(request, config),
             "path": config.get_path(request),
             "user_agent": config.get_user_agent(request),
             "method": request.method,
-            "status": response.status,
+            "status": status,
             "response_time": int((time() - start) * 1000),
             "user_id": config.get_user_id(request),
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -42,6 +38,21 @@ def add_middleware(app: web.Application, api_key: str, config: "Config" = None):
         log_request(
             api_key, request_data, "aiohttp", config.privacy_level, config.server_url
         )
+
+    @web.middleware
+    async def analytics_middleware(request: web.Request, handler) -> web.Response:
+        start = time()
+        try:
+            response = await handler(request)
+        except web.HTTPException as e:
+            # aiohttp raises these for responses such as 404 Not Found.
+            log(request, e.status, start)
+            raise
+        except Exception:
+            # Becomes a 500 response outside of this middleware.
+            log(request, 500, start)
+            raise
+        log(request, response.status, start)
         return response
 
     app.middlewares.insert(0, analytics_middleware)
