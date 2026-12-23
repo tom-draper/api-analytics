@@ -10,6 +10,12 @@ function getIPAddress(request, config) {
 	);
 }
 
+function getStatus(response, set) {
+	// A returned Response carries its own status, which `set` does not reflect.
+	if (response instanceof Response && response.status !== 200) return response.status;
+	return typeof set.status === "number" ? set.status : 200;
+}
+
 /**
  * Elysia plugin for logging analytics data.
  *
@@ -19,21 +25,28 @@ function getIPAddress(request, config) {
  */
 export function elysiaAnalytics(app, apiKey, config = new Config()) {
 	const analytics = new Analytics(apiKey, "Elysia", config);
-	return app
-		.derive(() => ({ _analyticsStart: performance.now() }))
-		.onAfterHandle(({ request, set, _analyticsStart }) => {
-			const url = new URL(request.url);
-			const status = typeof set.status === "number" ? set.status : 200;
-			analytics.logRequest({
-				hostname: url.hostname,
-				ip_address: getIPAddress(request, config),
-				user_agent: request.headers.get("user-agent") ?? "",
-				path: url.pathname,
-				status,
-				method: request.method,
-				response_time: Math.round(performance.now() - _analyticsStart),
-				user_id: config.getUserID(request),
-				created_at: new Date().toISOString(),
-			});
+	const startTimes = new WeakMap();
+
+	const log = ({ request, response, set }) => {
+		const url = new URL(request.url);
+		const start = startTimes.get(request) ?? performance.now();
+		analytics.logRequest({
+			hostname: url.hostname,
+			ip_address: getIPAddress(request, config),
+			user_agent: request.headers.get("user-agent") ?? "",
+			path: url.pathname,
+			status: getStatus(response, set),
+			method: request.method,
+			response_time: Math.round(performance.now() - start),
+			user_id: config.getUserID(request),
+			created_at: new Date().toISOString(),
 		});
+	};
+
+	app.onRequest(({ request }) => {
+		startTimes.set(request, performance.now());
+	});
+	// Runs for errors and unmatched routes too, unlike onAfterHandle. It was named
+	// onResponse before Elysia 1.1.
+	return app.onAfterResponse ? app.onAfterResponse(log) : app.onResponse(log);
 }
