@@ -190,7 +190,8 @@ func TestGinPanicRecovery(t *testing.T) {
 	// Configure analytics middleware
 	config := NewConfig()
 	config.ServerURL = mockServer.URL()
-	r.Use(AnalyticsWithConfig("test-api-key", config))
+	handler, client := AnalyticsWithClient("test-api-key", config)
+	r.Use(handler)
 
 	// Add a route that will panic
 	r.GET("/panic", func(c *gin.Context) {
@@ -209,9 +210,14 @@ func TestGinPanicRecovery(t *testing.T) {
 		t.Errorf("Expected status 500, got %d", rec.Code)
 	}
 
-	// The analytics middleware logs the request after c.Next(), so a request that
-	// unwinds through a panic is not recorded; gin.Recovery() turning the panic
-	// into a 500 response (asserted above) is what this test verifies.
+	client.Shutdown()
+	requests := mockServer.GetRequests()
+	if len(requests) != 1 {
+		t.Fatalf("Expected 1 logged request, got %d", len(requests))
+	}
+	if requests[0].Status != http.StatusInternalServerError {
+		t.Errorf("Expected logged status 500, got %d", requests[0].Status)
+	}
 }
 
 func TestGinCustomConfig(t *testing.T) {

@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -46,21 +47,30 @@ func AnalyticsWithClient(apiKey string, config *Config) (gin.HandlerFunc, *core.
 	client := core.NewClient(apiKey, "Gin", config.PrivacyLevel, config.ServerURL)
 	middleware := func(c *gin.Context) {
 		start := time.Now()
+		// Stays true if a handler panics, so the deferred log records the 500 that
+		// recovery middleware registered earlier will respond with.
+		panicked := true
+		defer func() {
+			status := c.Writer.Status()
+			if panicked {
+				status = http.StatusInternalServerError
+			}
+
+			client.LogRequest(core.RequestData{
+				Hostname:     getHostname(c, config),
+				IPAddress:    getIPAddress(c, config),
+				Path:         getPath(c, config),
+				UserAgent:    getUserAgent(c, config),
+				Method:       c.Request.Method,
+				Status:       status,
+				ResponseTime: time.Since(start).Milliseconds(),
+				UserID:       getUserID(c, config),
+				CreatedAt:    start.Format(time.RFC3339),
+			})
+		}()
+
 		c.Next()
-
-		data := core.RequestData{
-			Hostname:     getHostname(c, config),
-			IPAddress:    getIPAddress(c, config),
-			Path:         getPath(c, config),
-			UserAgent:    getUserAgent(c, config),
-			Method:       c.Request.Method,
-			Status:       c.Writer.Status(),
-			ResponseTime: time.Since(start).Milliseconds(),
-			UserID:       getUserID(c, config),
-			CreatedAt:    start.Format(time.RFC3339),
-		}
-
-		client.LogRequest(data)
+		panicked = false
 	}
 	return middleware, client
 }
