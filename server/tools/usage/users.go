@@ -70,6 +70,10 @@ func (c *Client) Users(ctx context.Context, interval string) ([]UserRow, error) 
 		users = append(users, user)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return users, nil
 }
 
@@ -124,6 +128,10 @@ func (c *Client) TopUsers(ctx context.Context, n int) ([]User, error) {
 		users = append(users, user)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return users, nil
 }
 
@@ -171,6 +179,10 @@ func (c *Client) UnusedUsersRequests(ctx context.Context) ([]UserTime, error) {
 		users = append(users, user)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return users, nil
 }
 
@@ -192,6 +204,10 @@ func (c *Client) UnusedUsersMonitors(ctx context.Context) ([]UserTime, error) {
 		users = append(users, user)
 	}
 
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
 	return users, nil
 }
 
@@ -211,6 +227,10 @@ func (c *Client) SinceLastRequestUsers(ctx context.Context) ([]UserTime, error) 
 			return nil, err
 		}
 		users = append(users, user)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return users, nil
