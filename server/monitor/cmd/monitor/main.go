@@ -103,6 +103,18 @@ func main() {
 }
 
 func runCycle(ctx context.Context, db *database.DB, alerter *alert.Alerter) {
+	pingMonitors(ctx, db, alerter)
+
+	// Expired pings are cleared however the pinging went, so they still go once
+	// the last monitor has been removed.
+	if err := deleteExpiredPings(ctx, db); err != nil {
+		log.Error(err.Error())
+	}
+}
+
+// pingMonitors checks every monitored URL once, sends any alerts due and stores
+// the results.
+func pingMonitors(ctx context.Context, db *database.DB, alerter *alert.Alerter) {
 	monitored, err := getMonitoredURLs(ctx, db)
 	if err != nil {
 		log.Error(fmt.Sprintf("failed to fetch monitored URLs: %v", err))
@@ -128,10 +140,6 @@ func runCycle(ctx context.Context, db *database.DB, alerter *alert.Alerter) {
 		return
 	}
 	log.Info(fmt.Sprintf("uploaded %d pings", len(pings)))
-
-	if err = deleteExpiredPings(ctx, db); err != nil {
-		log.Error(fmt.Sprintf("failed to delete expired pings: %v", err))
-	}
 }
 
 // successfulPings turns the reachable results into rows for upload.
