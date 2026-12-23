@@ -28,6 +28,8 @@ def add_middleware(app: Flask, api_key: str, config: "Config" = None):
 
     @app.after_request
     def on_finish(response: Response) -> Response:
+        # Unset if an earlier before_request function answered the request.
+        start = g.get("analytics_start", time())
         request_data = {
             "hostname": config.get_hostname(request),
             "ip_address": _get_ip_address(request, config),
@@ -35,7 +37,7 @@ def add_middleware(app: Flask, api_key: str, config: "Config" = None):
             "user_agent": config.get_user_agent(request),
             "method": request.method,
             "status": response.status_code,
-            "response_time": int((time() - g.analytics_start) * 1000),
+            "response_time": int((time() - start) * 1000),
             "user_id": config.get_user_id(request),
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
