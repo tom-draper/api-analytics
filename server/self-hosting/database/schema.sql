@@ -56,3 +56,6 @@ CREATE INDEX IF NOT EXISTS api_key_index ON requests USING hash (api_key);
 -- (created_at, request_id) order. This index serves both the filter and the
 -- sort, so paging no longer sorts every one of a user's requests.
 CREATE INDEX IF NOT EXISTS requests_api_key_created_at_index ON requests (api_key, created_at, request_id);
+
+-- The dashboard and monitor endpoints look users up by user_id.
+CREATE INDEX IF NOT EXISTS users_user_id_index ON users (user_id);
