@@ -2,6 +2,7 @@ import { ColumnIndex } from '#lib/consts.js';
 import { periodToDays } from '#lib/period.js';
 import type { DashboardSettings } from '#lib/settings.js';
 import { userTargeted } from '#lib/user.js';
+import { stripParams } from '#lib/path.js';
 import { clientCandidates, deviceCandidates, osCandidates, matchLabel } from '#lib/device.js';
 
 function lowerBound(data: RequestsData, targetMs: number): number {
@@ -100,6 +101,14 @@ export function getPeriodData(
 			? labelUASet(userAgents, 'os', settings.targetOS, osCandidates)
 			: null;
 
+	// With params ignored, paths and referrers are grouped and selected without
+	// their query string, so targets have to be compared the same way.
+	const comparable = (value: string) => (settings.ignoreParams ? stripParams(value) : value);
+	const targetPath =
+		settings.targetEndpoint.path === null ? null : comparable(settings.targetEndpoint.path);
+	const targetReferrer =
+		settings.targetReferrer === null ? null : comparable(settings.targetReferrer);
+
 	const current: RequestsData = [];
 	const previous: RequestsData = [];
 
@@ -118,7 +127,7 @@ export function getPeriodData(
 	for (let i = startIdx; i < data.length; i++) {
 		const request = data[i];
 		const status = request[ColumnIndex.Status];
-		const path = request[ColumnIndex.Path];
+		const path = comparable(request[ColumnIndex.Path]);
 		const hostname = request[ColumnIndex.Hostname];
 		const location = request[ColumnIndex.Location];
 		const ipAddress = request[ColumnIndex.IPAddress];
@@ -130,12 +139,11 @@ export function getPeriodData(
 
 		let version: string | null | undefined;
 		if (settings.targetVersion !== null) {
-			const vPath = settings.ignoreParams ? path.split('?')[0] : path;
-			version = pathVersionCache.get(vPath);
+			version = pathVersionCache.get(path);
 			if (version === undefined) {
-				const m = vPath.match(/[^a-z0-9](v\d)[^a-z0-9]/i);
+				const m = path.match(/[^a-z0-9](v\d)[^a-z0-9]/i);
 				version = m ? m[1] : null;
-				pathVersionCache.set(vPath, version);
+				pathVersionCache.set(path, version);
 			}
 		}
 
@@ -147,10 +155,10 @@ export function getPeriodData(
 			(!clientUAIds || clientUAIds.has(request[ColumnIndex.UserAgent] as number)) &&
 			(!deviceUAIds || deviceUAIds.has(request[ColumnIndex.UserAgent] as number)) &&
 			(!osUAIds || osUAIds.has(request[ColumnIndex.UserAgent] as number)) &&
-			(settings.targetEndpoint.path === null || settings.targetEndpoint.path === path) &&
+			(targetPath === null || targetPath === path) &&
 			(settings.targetEndpoint.status === null ||
 				settings.targetEndpoint.status === status) &&
-			(settings.targetReferrer === null || settings.targetReferrer === referrer) &&
+			(targetReferrer === null || (!!referrer && targetReferrer === comparable(referrer))) &&
 			(settings.targetLocation === null || settings.targetLocation === location) &&
 			(settings.targetWeekday === null || settings.targetWeekday === weekday) &&
 			(settings.targetHour === null || settings.targetHour === hour) &&

@@ -2,6 +2,7 @@ import { ColumnIndex, methodMap, topListLimit } from '#lib/consts.js';
 import { periodToDays, type Period } from '#lib/period.js';
 import { statusSuccessful } from '#lib/status.js';
 import type { DashboardSettings } from '#lib/settings.js';
+import { stripParams } from '#lib/path.js';
 
 export type ActivityBucket = {
 	date: number;
@@ -363,7 +364,7 @@ export function aggregate(
 		// 8b. Referrer
 		const referrer = row[ColumnIndex.Referrer] as string | null | undefined;
 		if (referrer) {
-			const ref = settings.ignoreParams ? referrer.split('?')[0] : referrer;
+			const ref = settings.ignoreParams ? stripParams(referrer) : referrer;
 			referrerCount[ref] = (referrerCount[ref] ?? 0) + 1;
 			referrerAvailable = true;
 		}
@@ -375,7 +376,7 @@ export function aggregate(
 		}
 
 		// 9. Endpoints
-		const ePath = settings.ignoreParams ? path.split('?')[0] : path;
+		const ePath = settings.ignoreParams ? stripParams(path) : path;
 		const eKey = `${ePath}${status}`;
 		let ep = endpointFreq[eKey];
 		if (!ep) {
