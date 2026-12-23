@@ -75,7 +75,7 @@ const faq: FAQItem[] = [
 			},
 			{
 				lang: 'bash',
-				code: `curl --header "X-AUTH-TOKEN: <API-KEY>" https://apianalytics-server.com/api/data?page=3&dateFrom=2022-01-01&hostname=apianalytics.dev&status=200&user_id=b56cbd92-1168-4d7b-8d94-0418da207908`
+				code: `curl --header "X-AUTH-TOKEN: <API-KEY>" "https://apianalytics-server.com/api/data?page=3&dateFrom=2022-01-01&hostname=apianalytics.dev&status=200&user_id=b56cbd92-1168-4d7b-8d94-0418da207908"`
 			}
 		]
 	},
