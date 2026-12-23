@@ -8,7 +8,8 @@ use chrono::Utc;
 use futures::future::LocalBoxFuture;
 use reqwest::Client;
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::{
     future::{ready, Ready},
     time::{Duration, Instant},
@@ -122,20 +123,6 @@ fn get_user_id(_req: &ServiceRequest) -> String {
     String::new()
 }
 
-struct RequestBuffer {
-    requests: Vec<RequestData>,
-    last_posted: Instant,
-}
-
-impl RequestBuffer {
-    fn new() -> Self {
-        Self {
-            requests: Vec::new(),
-            last_posted: Instant::now(),
-        }
-    }
-}
-
 pub struct Analytics {
     api_key: String,
     config: Config,
@@ -217,151 +204,195 @@ where
     type Future = Ready<Result<Self::Transform, Self::InitError>>;
 
     fn new_transform(&self, service: S) -> Self::Future {
-        let client = Arc::new(
-            Client::builder()
-                .timeout(Duration::from_secs(10))
-                .build()
-                .unwrap_or_else(|_| Client::new()),
-        );
-        let api_key = Arc::new(self.api_key.clone());
-        let config = Arc::new(self.config.clone());
-        let buffer = Arc::new(Mutex::new(RequestBuffer::new()));
-
-        // Flush buffered requests on a fixed interval so a partial batch is not
-        // held indefinitely when traffic goes idle (log_request only flushes when
-        // a new request arrives).
-        {
-            let buffer = Arc::clone(&buffer);
-            let client = Arc::clone(&client);
-            let api_key = Arc::clone(&api_key);
-            let config = Arc::clone(&config);
-            spawn(async move {
-                let mut ticker = interval(Duration::from_secs(60));
-                ticker.tick().await; // skip the immediate first tick
-                loop {
-                    ticker.tick().await;
-                    let batch = {
-                        let mut buf = buffer.lock().unwrap();
-                        if buf.requests.is_empty() {
-                            Vec::new()
-                        } else {
-                            buf.last_posted = Instant::now();
-                            std::mem::take(&mut buf.requests)
-                        }
-                    };
-                    if !batch.is_empty() {
-                        let payload =
-                            Payload::new((*api_key).clone(), batch, config.privacy_level);
-                        post_requests(&client, payload, &config.server_url).await;
-                    }
-                }
-            });
-        }
+        let uploader = shared_uploader(&self.api_key, &self.config);
+        // Every worker runs a timer, as any of them may stop before the others.
+        start_flushing(&uploader.0);
 
         ready(Ok(AnalyticsMiddleware {
-            api_key,
-            config,
-            buffer,
-            client,
+            config: Arc::new(self.config.clone()),
+            uploader,
             service,
         }))
     }
 }
 
 pub struct AnalyticsMiddleware<S> {
-    api_key: Arc<String>,
     config: Arc<Config>,
-    buffer: Arc<Mutex<RequestBuffer>>,
-    client: Arc<Client>,
+    uploader: Arc<FlushOnDrop>,
     service: S,
 }
 
-impl<S> Drop for AnalyticsMiddleware<S> {
-    fn drop(&mut self) {
-        // Drain any remaining buffered requests when the worker's middleware is
-        // dropped (graceful shutdown) so the tail of traffic is not lost between
-        // the last interval flush and exit.
-        let batch = match self.buffer.lock() {
-            Ok(mut buf) => std::mem::take(&mut buf.requests),
-            Err(_) => return,
-        };
-        if batch.is_empty() {
+// The logger ignores requests past the 2000th in an upload.
+const MAX_BATCH_SIZE: usize = 2000;
+// The most requests held while the logger is unreachable.
+const MAX_BUFFERED: usize = 10_000;
+const FLUSH_INTERVAL: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Serialize)]
+struct Payload<'a> {
+    api_key: &'a str,
+    requests: &'a [RequestData],
+    framework: &'static str,
+    privacy_level: i32,
+}
+
+fn new_client() -> Client {
+    Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_else(|_| Client::new())
+}
+
+struct Uploader {
+    api_key: String,
+    server_url: String,
+    privacy_level: i32,
+    client: Client,
+    requests: Mutex<Vec<RequestData>>,
+    last_flushed: Mutex<Instant>,
+}
+
+impl Uploader {
+    fn new(api_key: String, server_url: String, privacy_level: i32) -> Self {
+        Self {
+            api_key,
+            server_url,
+            privacy_level,
+            client: new_client(),
+            requests: Mutex::new(Vec::new()),
+            last_flushed: Mutex::new(Instant::now()),
+        }
+    }
+
+    fn push(&self, request: RequestData) {
+        let mut requests = self.requests.lock().unwrap();
+        if requests.len() < MAX_BUFFERED {
+            requests.push(request);
+        }
+    }
+
+    // Whether a flush is due, in which case the caller must do it. The timers of the
+    // workers fire together, and only the first of them should flush. The margin
+    // allows for a timer firing slightly early relative to the last one.
+    fn claim_flush(&self) -> bool {
+        let mut last_flushed = self.last_flushed.lock().unwrap();
+        if last_flushed.elapsed() + Duration::from_secs(5) < FLUSH_INTERVAL {
+            return false;
+        }
+        *last_flushed = Instant::now();
+        true
+    }
+
+    // Uploads everything buffered so far in batches the logger accepts in full.
+    // Stops at the first temporary failure, as the batches after it would most
+    // likely fail too, and puts the unsent requests back to retry later.
+    async fn flush(&self, client: &Client) {
+        let mut pending = std::mem::take(&mut *self.requests.lock().unwrap());
+        while !pending.is_empty() {
+            let count = pending.len().min(MAX_BATCH_SIZE);
+            if !self.post(client, &pending[..count]).await {
+                break;
+            }
+            pending.drain(..count);
+        }
+        if pending.is_empty() {
             return;
         }
 
-        let api_key = (*self.api_key).clone();
-        let server_url = self.config.server_url.clone();
-        let privacy_level = self.config.privacy_level;
+        let mut requests = self.requests.lock().unwrap();
+        pending.append(&mut requests);
+        pending.truncate(MAX_BUFFERED);
+        *requests = pending;
+    }
+
+    // Uploads one batch. Returns false if it is worth sending again later. Client
+    // errors such as an invalid API key fail the same way every time, so retrying
+    // them would only hold on to the memory.
+    async fn post(&self, client: &Client, requests: &[RequestData]) -> bool {
+        let payload = Payload {
+            api_key: &self.api_key,
+            requests,
+            framework: "Actix",
+            privacy_level: self.privacy_level,
+        };
+        let url = format!("{}api/log-request", self.server_url);
+        match client.post(url).json(&payload).send().await {
+            Ok(res) => {
+                let status = res.status().as_u16();
+                status < 500 && status != 408 && status != 429
+            }
+            Err(_) => false,
+        }
+    }
+}
+
+// Uploads the buffer on a fixed interval until the last user of it is gone.
+fn start_flushing(uploader: &Arc<Uploader>) {
+    let uploader = Arc::downgrade(uploader);
+    spawn(async move {
+        let mut ticker = interval(FLUSH_INTERVAL);
+        ticker.tick().await; // skip the immediate first tick
+        loop {
+            ticker.tick().await;
+            let Some(uploader) = uploader.upgrade() else {
+                return;
+            };
+            if uploader.claim_flush() {
+                uploader.flush(&uploader.client).await;
+            }
+        }
+    });
+}
+
+// Shares an uploader between everything that records requests. When the last of
+// them is gone, which is when the server has shut down gracefully, it uploads what
+// is left in the buffer.
+struct FlushOnDrop(Arc<Uploader>);
+
+impl Drop for FlushOnDrop {
+    fn drop(&mut self) {
+        if self.0.requests.lock().map_or(true, |requests| requests.is_empty()) {
+            return;
+        }
 
         // Drop cannot be async and may run on a runtime worker thread, so perform
-        // the final post on a dedicated thread with its own runtime and wait for
+        // the final upload on a dedicated thread with its own runtime and wait for
         // it. A fresh client avoids reusing a pool tied to the stopping runtime.
+        let uploader = Arc::clone(&self.0);
         let _ = std::thread::spawn(move || {
-            if let Ok(rt) = actix_web::rt::Runtime::new() {
-                rt.block_on(async move {
-                    let client = Client::builder()
-                        .timeout(Duration::from_secs(10))
-                        .build()
-                        .unwrap_or_else(|_| Client::new());
-                    let payload = Payload::new(api_key, batch, privacy_level);
-                    post_requests(&client, payload, &server_url).await;
-                });
+            if let Ok(runtime) = actix_web::rt::Runtime::new() {
+                runtime.block_on(uploader.flush(&new_client()));
             }
         })
         .join();
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-struct Payload {
-    api_key: String,
-    requests: Vec<RequestData>,
-    framework: String,
-    privacy_level: i32,
-}
+type UploaderKey = (String, String, i32);
 
-impl Payload {
-    pub fn new(api_key: String, requests: Vec<RequestData>, privacy_level: i32) -> Self {
-        Self {
-            api_key,
-            requests,
-            framework: String::from("Actix"),
-            privacy_level,
-        }
+// Actix builds the app, and so this middleware, once per worker. The workers share
+// one uploader, as uploading separately would exceed the logger's limit on uploads
+// per API key on a machine with many cores.
+fn shared_uploader(api_key: &str, config: &Config) -> Arc<FlushOnDrop> {
+    static UPLOADERS: OnceLock<Mutex<HashMap<UploaderKey, Weak<FlushOnDrop>>>> = OnceLock::new();
+
+    let key = (
+        api_key.to_owned(),
+        config.server_url.clone(),
+        config.privacy_level,
+    );
+    let mut uploaders = UPLOADERS.get_or_init(Default::default).lock().unwrap();
+    if let Some(uploader) = uploaders.get(&key).and_then(Weak::upgrade) {
+        return uploader;
     }
-}
 
-async fn post_requests(client: &Client, data: Payload, server_url: &str) {
-    let url = format!("{}api/log-request", server_url);
-    let _ = client.post(url).json(&data).send().await;
-}
-
-fn log_request(
-    buffer: &Arc<Mutex<RequestBuffer>>,
-    client: &Arc<Client>,
-    api_key: &str,
-    request_data: RequestData,
-    config: &Config,
-) {
-    let batch = {
-        let mut buf = buffer.lock().unwrap();
-        buf.requests.push(request_data);
-        if buf.last_posted.elapsed().as_secs_f64() > 60.0 {
-            buf.last_posted = Instant::now();
-            std::mem::take(&mut buf.requests)
-        } else {
-            vec![]
-        }
-    };
-
-    if !batch.is_empty() {
-        let payload = Payload::new(api_key.to_owned(), batch, config.privacy_level);
-        let server_url = config.server_url.clone();
-        let client = Arc::clone(client);
-        spawn(async move {
-            post_requests(&client, payload, &server_url).await;
-        });
-    }
+    let uploader = Arc::new(FlushOnDrop(Arc::new(Uploader::new(
+        key.0.clone(),
+        key.1.clone(),
+        key.2,
+    ))));
+    uploaders.insert(key, Arc::downgrade(&uploader));
+    uploader
 }
 
 impl<S, B> Service<ServiceRequest> for AnalyticsMiddleware<S>
@@ -379,10 +410,7 @@ where
     fn call(&self, req: ServiceRequest) -> Self::Future {
         let start = Instant::now();
 
-        let api_key = Arc::clone(&self.api_key);
-        let config = Arc::clone(&self.config);
-        let buffer = Arc::clone(&self.buffer);
-        let client = Arc::clone(&self.client);
+        let uploader = Arc::clone(&self.uploader);
         let hostname = (self.config.get_hostname)(&req);
         let ip_address = if self.config.privacy_level >= 2 {
             None
@@ -416,7 +444,7 @@ where
                 created_at: Utc::now().to_rfc3339(),
             };
 
-            log_request(&buffer, &client, &api_key, request_data, &config);
+            uploader.0.push(request_data);
 
             Ok(res)
         })
@@ -488,5 +516,134 @@ mod tests {
     fn test_get_user_id_default_empty() {
         let req = TestRequest::get().to_srv_request();
         assert_eq!(get_user_id(&req), "");
+    }
+
+    // A logger that answers each upload with the next status, then with 201.
+    // Yields the number of requests in each upload it receives.
+    fn fake_logger(statuses: &[u16]) -> (String, std::sync::mpsc::Receiver<usize>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let mut statuses = statuses.to_vec().into_iter();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = BufReader::new(stream.unwrap());
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).unwrap();
+                    if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut body = vec![0; length];
+                stream.read_exact(&mut body).unwrap();
+                let count = String::from_utf8(body).unwrap().matches("\"created_at\"").count();
+                let _ = sender.send(count);
+                let status = statuses.next().unwrap_or(201);
+                write!(
+                    stream.get_mut(),
+                    "HTTP/1.1 {} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    status
+                )
+                .unwrap();
+            }
+        });
+        (url, receiver)
+    }
+
+    fn request_data() -> RequestData {
+        RequestData {
+            hostname: String::new(),
+            ip_address: None,
+            path: String::from("/"),
+            user_agent: String::new(),
+            method: String::from("GET"),
+            response_time: 0,
+            status: 200,
+            user_id: None,
+            created_at: Utc::now().to_rfc3339(),
+        }
+    }
+
+    fn uploader(url: String, count: usize) -> Uploader {
+        let uploader = Uploader::new(String::from("key"), url, 0);
+        for _ in 0..count {
+            uploader.push(request_data());
+        }
+        uploader
+    }
+
+    fn buffered(uploader: &Uploader) -> usize {
+        uploader.requests.lock().unwrap().len()
+    }
+
+    #[actix_web::test]
+    async fn test_flush_splits_uploads() {
+        let (url, uploads) = fake_logger(&[]);
+        let uploader = uploader(url, 4500);
+        uploader.flush(&new_client()).await;
+        assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [2000, 2000, 500]);
+        assert_eq!(buffered(&uploader), 0);
+    }
+
+    #[actix_web::test]
+    async fn test_flush_keeps_requests_after_temporary_failure() {
+        for status in [408, 429, 500, 503] {
+            let (url, uploads) = fake_logger(&[201, status]);
+            let uploader = uploader(url, 4500);
+            uploader.flush(&new_client()).await;
+            assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [2000, 2000]);
+            assert_eq!(buffered(&uploader), 2500);
+            uploader.flush(&new_client()).await;
+            assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [2000, 500]);
+            assert_eq!(buffered(&uploader), 0);
+        }
+    }
+
+    #[actix_web::test]
+    async fn test_flush_drops_rejected_requests() {
+        let (url, uploads) = fake_logger(&[401]);
+        let uploader = uploader(url, 10);
+        uploader.flush(&new_client()).await;
+        assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [10]);
+        assert_eq!(buffered(&uploader), 0);
+    }
+
+    #[test]
+    fn test_buffer_is_bounded() {
+        let uploader = uploader(String::from("http://127.0.0.1:9/"), MAX_BUFFERED + 5);
+        assert_eq!(buffered(&uploader), MAX_BUFFERED);
+        uploader.requests.lock().unwrap().clear();
+    }
+
+    #[test]
+    fn test_workers_share_an_uploader() {
+        let (url, uploads) = fake_logger(&[]);
+        let analytics = || Analytics::new(String::from("key")).with_server_url(url.clone());
+        let first = shared_uploader("key", &analytics().config);
+        let second = shared_uploader("key", &analytics().config);
+        let other = shared_uploader("other", &analytics().config);
+        assert!(!Arc::ptr_eq(&first, &other));
+        first.0.push(request_data());
+        second.0.push(request_data());
+        drop(first);
+        assert!(uploads.try_recv().is_err());
+        drop(second);
+        assert_eq!(uploads.try_recv(), Ok(2));
+    }
+
+    #[test]
+    fn test_one_worker_flushes_per_interval() {
+        let uploader = uploader(String::from("http://127.0.0.1:9/"), 0);
+        assert!(!uploader.claim_flush());
+        *uploader.last_flushed.lock().unwrap() -= FLUSH_INTERVAL;
+        assert!(uploader.claim_flush());
+        assert!(!uploader.claim_flush());
     }
 }
