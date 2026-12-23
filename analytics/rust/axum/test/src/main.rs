@@ -40,11 +40,16 @@ mod tests {
     };
     use tower::ServiceExt;
 
+    // Uploads go to a closed local port rather than the real server.
+    fn analytics(api_key: &str) -> Analytics {
+        Analytics::new(api_key.to_string()).with_server_url("http://127.0.0.1:9".to_string())
+    }
+
     fn app_with_analytics() -> Router {
         Router::new()
             .route("/", get(root))
             .route("/users", get(|| async { "users" }))
-            .layer(Analytics::new("test-api-key".to_string()))
+            .layer(analytics("test-api-key"))
     }
 
     #[tokio::test]
@@ -69,7 +74,7 @@ mod tests {
     async fn test_post_method_passes_through() {
         let app = Router::new()
             .route("/data", post(|| async { StatusCode::CREATED }))
-            .layer(Analytics::new("test-key".to_string()));
+            .layer(analytics("test-key"));
 
         let response = app
             .oneshot(
@@ -119,7 +124,7 @@ mod tests {
         let app = Router::new()
             .route("/", get(root))
             .layer(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_privacy_level(2),
             );
 
@@ -141,7 +146,7 @@ mod tests {
         let app = Router::new()
             .route("/hello", get(|| async { "ok" }))
             .layer(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_path_mapper(|req| format!("/prefix{}", req.uri().path())),
             );
 
@@ -157,7 +162,7 @@ mod tests {
         let app = Router::new()
             .route("/", get(root))
             .layer(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_user_id_mapper(|_req| "user-123".to_string()),
             );
 
@@ -173,7 +178,7 @@ mod tests {
         let app = Router::new()
             .route("/", get(root))
             .layer(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_server_url("https://custom.example.com".to_string()),
             );
 

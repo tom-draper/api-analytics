@@ -40,10 +40,15 @@ mod tests {
     use rocket::{http::Status, local::asynchronous::Client};
     use rocket_analytics::Analytics;
 
+    // Uploads go to a closed local port rather than the real server.
+    fn analytics(api_key: &str) -> Analytics {
+        Analytics::new(api_key.to_string()).with_server_url("http://127.0.0.1:9".to_string())
+    }
+
     async fn test_client() -> Client {
         let rocket = rocket::build()
             .mount("/", routes![root, users])
-            .attach(Analytics::new("test-api-key".to_string()));
+            .attach(analytics("test-api-key"));
         Client::tracked(rocket).await.unwrap()
     }
 
@@ -94,7 +99,7 @@ mod tests {
     async fn test_privacy_level_2() {
         let rocket = rocket::build()
             .mount("/", routes![root])
-            .attach(Analytics::new("test-key".to_string()).with_privacy_level(2));
+            .attach(analytics("test-key").with_privacy_level(2));
         let client = Client::tracked(rocket).await.unwrap();
 
         let response = client
@@ -110,7 +115,7 @@ mod tests {
         let rocket = rocket::build()
             .mount("/", routes![root])
             .attach(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_path_mapper(|req| format!("/prefix{}", req.uri().path())),
             );
         let client = Client::tracked(rocket).await.unwrap();
@@ -124,7 +129,7 @@ mod tests {
         let rocket = rocket::build()
             .mount("/", routes![root])
             .attach(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_user_id_mapper(|_req| "user-123".to_string()),
             );
         let client = Client::tracked(rocket).await.unwrap();
@@ -138,7 +143,7 @@ mod tests {
         let rocket = rocket::build()
             .mount("/", routes![root])
             .attach(
-                Analytics::new("test-key".to_string())
+                analytics("test-key")
                     .with_server_url("https://custom.example.com".to_string()),
             );
         let client = Client::tracked(rocket).await.unwrap();

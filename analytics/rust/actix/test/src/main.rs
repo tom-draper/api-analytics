@@ -36,11 +36,16 @@ mod tests {
     use super::*;
     use actix_web::{http::StatusCode, test, App};
 
+    // Uploads go to a closed local port rather than the real server.
+    fn analytics(api_key: &str) -> Analytics {
+        Analytics::new(api_key.to_string()).with_server_url("http://127.0.0.1:9".to_string())
+    }
+
     #[actix_web::test]
     async fn test_get_root_passes_through() {
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()))
+                .wrap(analytics("test-key"))
                 .service(index),
         )
         .await;
@@ -54,7 +59,7 @@ mod tests {
     async fn test_404_passes_through() {
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()))
+                .wrap(analytics("test-key"))
                 .service(index),
         )
         .await;
@@ -75,7 +80,7 @@ mod tests {
 
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()))
+                .wrap(analytics("test-key"))
                 .service(post_data),
         )
         .await;
@@ -89,7 +94,7 @@ mod tests {
     async fn test_x_forwarded_for_header() {
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()))
+                .wrap(analytics("test-key"))
                 .service(index),
         )
         .await;
@@ -106,7 +111,7 @@ mod tests {
     async fn test_cf_connecting_ip_header() {
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()))
+                .wrap(analytics("test-key"))
                 .service(index),
         )
         .await;
@@ -123,7 +128,7 @@ mod tests {
     async fn test_privacy_level_2() {
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()).with_privacy_level(2))
+                .wrap(analytics("test-key").with_privacy_level(2))
                 .service(index),
         )
         .await;
@@ -148,7 +153,7 @@ mod tests {
         let app = test::init_service(
             App::new()
                 .wrap(
-                    Analytics::new("test-key".to_string())
+                    analytics("test-key")
                         .with_path_mapper(|req| format!("/prefix{}", req.path())),
                 )
                 .service(hello),
@@ -165,7 +170,7 @@ mod tests {
         let app = test::init_service(
             App::new()
                 .wrap(
-                    Analytics::new("test-key".to_string())
+                    analytics("test-key")
                         .with_user_id_mapper(|_req| "user-123".to_string()),
                 )
                 .service(index),
@@ -182,7 +187,7 @@ mod tests {
         let app = test::init_service(
             App::new()
                 .wrap(
-                    Analytics::new("test-key".to_string())
+                    analytics("test-key")
                         .with_server_url("https://custom.example.com".to_string()),
                 )
                 .service(index),
@@ -198,7 +203,7 @@ mod tests {
     async fn test_multiple_requests() {
         let app = test::init_service(
             App::new()
-                .wrap(Analytics::new("test-key".to_string()))
+                .wrap(analytics("test-key"))
                 .service(index),
         )
         .await;
