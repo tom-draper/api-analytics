@@ -46,3 +46,14 @@ func TestPingMonitoredClosesConnections(t *testing.T) {
 		t.Errorf("%d connections opened, %d closed", o, c)
 	}
 }
+
+// Once shutdown starts, pings still queued shouldn't be attempted.
+func TestPingMonitoredStopsWhenCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	monitored := []MonitorRow{{URL: "http://example.invalid"}, {URL: "http://example.invalid"}}
+	if results := pingMonitored(ctx, http.Client{}, monitored); len(results) != 0 {
+		t.Errorf("%d pings attempted after cancellation", len(results))
+	}
+}

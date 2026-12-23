@@ -7,7 +7,6 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
-	"os"
 	"os/signal"
 	"strings"
 	"sync"
@@ -57,8 +56,9 @@ func main() {
 		log.Fatal(fmt.Sprintf("configuration error: %v", err))
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	// Cancelled on SIGINT or SIGTERM, which also stops a cycle in progress.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	db, err := database.New(ctx, cfg.PostgresURL)
 	if err != nil {
@@ -88,14 +88,11 @@ func main() {
 	// Run immediately on startup, then on each interval
 	runCycle(ctx, db, alerter)
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-
 	for {
 		select {
 		case <-ticker.C:
 			runCycle(ctx, db, alerter)
-		case <-quit:
+		case <-ctx.Done():
 			log.Info("shutting down...")
 			return
 		}
@@ -104,6 +101,9 @@ func main() {
 
 func runCycle(ctx context.Context, db *database.DB, alerter *alert.Alerter) {
 	pingMonitors(ctx, db, alerter)
+	if ctx.Err() != nil {
+		return
+	}
 
 	// Expired pings are cleared however the pinging went, so they still go once
 	// the last monitor has been removed.
@@ -128,6 +128,10 @@ func pingMonitors(ctx context.Context, db *database.DB, alerter *alert.Alerter) 
 	shuffle(monitored)
 
 	results := pingMonitored(ctx, getClient(), monitored)
+	if ctx.Err() != nil {
+		// Shutting down: pings cut short would look like downtime
+		return
+	}
 	pings := pingRows(results)
 	log.Info(fmt.Sprintf("completed %d pings", len(pings)))
 
@@ -255,6 +259,9 @@ func pingMonitored(ctx context.Context, client http.Client, monitored []MonitorR
 	results := make([]pingResult, 0, len(monitored))
 
 	for _, m := range monitored {
+		if ctx.Err() != nil {
+			break
+		}
 		wg.Add(1)
 		sem <- struct{}{}
 		go func(m MonitorRow) {
