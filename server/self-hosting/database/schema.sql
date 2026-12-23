@@ -50,8 +50,6 @@ ALTER TABLE ONLY requests
     ADD CONSTRAINT requests_user_agent_id_fkey
     FOREIGN KEY (user_agent_id) REFERENCES user_agents(id);
 
-CREATE INDEX IF NOT EXISTS api_key_index ON requests USING hash (api_key);
-
 -- The dashboard and /data endpoints filter by api_key and page in
 -- (created_at, request_id) order. This index serves both the filter and the
 -- sort, so paging no longer sorts every one of a user's requests.

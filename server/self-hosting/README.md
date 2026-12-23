@@ -224,6 +224,15 @@ Run custom SQL commands:
 docker exec -it db psql -U postgres -d analytics -c "YOUR SQL COMMAND;"
 ```
 
+Later changes to the schema aren't applied to an existing database. If yours was created before these indexes changed, bring it up to date with:
+
+```sql
+CREATE INDEX IF NOT EXISTS requests_api_key_created_at_index ON requests (api_key, created_at, request_id);
+CREATE INDEX IF NOT EXISTS users_user_id_index ON users (user_id);
+-- Replaced by requests_api_key_created_at_index, so create that one first
+DROP INDEX IF EXISTS api_key_index;
+```
+
 ### IP Geolocation (Optional)
 
 IP-to-location mappings are provided by the GeoLite2 Country database maintained by MaxMind.
