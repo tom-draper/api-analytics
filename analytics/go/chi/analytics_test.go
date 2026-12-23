@@ -320,8 +320,17 @@ func TestPanicRecovery(t *testing.T) {
 		panic("test panic")
 	})
 
-	// Apply middleware
-	handler := AnalyticsWithConfig("test-api-key", config)(panicHandler)
+	// Apply middleware inside a recoverer, which must still see the panic
+	mw, client := AnalyticsWithClient("test-api-key", config)
+	var recovered any
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if recovered = recover(); recovered != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		}()
+		mw(panicHandler).ServeHTTP(w, r)
+	})
 
 	// Create test server
 	server := httptest.NewServer(handler)
@@ -337,6 +346,72 @@ func TestPanicRecovery(t *testing.T) {
 	// Verify response - should recover and return 500
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Errorf("Expected status 500, got %d", resp.StatusCode)
+	}
+	if recovered != "test panic" {
+		t.Errorf("Expected the panic to reach outer middleware, got %v", recovered)
+	}
+
+	client.Shutdown()
+	requests := mockServer.GetRequests()
+	if len(requests) != 1 {
+		t.Fatalf("Expected 1 logged request, got %d", len(requests))
+	}
+	if requests[0].Status != http.StatusInternalServerError {
+		t.Errorf("Expected logged status 500, got %d", requests[0].Status)
+	}
+}
+
+func TestImplicitOKStatus(t *testing.T) {
+	config := NewConfig()
+	mockServer := NewMockAnalyticsServer()
+	defer mockServer.Close()
+	config.ServerURL = mockServer.URL()
+
+	mw, client := AnalyticsWithClient("test-api-key", config)
+	handler := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	client.Shutdown()
+
+	requests := mockServer.GetRequests()
+	if len(requests) != 1 {
+		t.Fatalf("Expected 1 logged request, got %d", len(requests))
+	}
+	if requests[0].Status != http.StatusOK {
+		t.Errorf("Expected logged status 200, got %d", requests[0].Status)
+	}
+}
+
+func TestResponseWriterFlushAndHijack(t *testing.T) {
+	rec := httptest.NewRecorder()
+	var w http.ResponseWriter = createResponseWriter(rec)
+	w.(http.Flusher).Flush()
+	if !rec.Flushed {
+		t.Error("Expected flush to reach the underlying writer")
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := createResponseWriter(w).Hijack()
+		if err != nil {
+			t.Errorf("Expected hijack to succeed, got %v", err)
+			return
+		}
+		defer conn.Close()
+		conn.Write([]byte("HTTP/1.1 204 No Content\r\n\r\n"))
+	}))
+	defer server.Close()
+	resp, err := http.Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+}
+
+func TestResponseWriterInformationalStatus(t *testing.T) {
+	rw := createResponseWriter(httptest.NewRecorder())
+	rw.WriteHeader(http.StatusEarlyHints)
+	rw.WriteHeader(http.StatusNotFound)
+	if rw.status != http.StatusNotFound {
+		t.Errorf("Expected status 404, got %d", rw.status)
 	}
 }
 

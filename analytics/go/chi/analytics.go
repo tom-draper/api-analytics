@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"bufio"
 	"net"
 	"net/http"
 	"strings"
@@ -17,7 +18,8 @@ type responseWriter struct {
 }
 
 func createResponseWriter(w http.ResponseWriter) *responseWriter {
-	return &responseWriter{ResponseWriter: w}
+	// net/http sends a 200 when the handler never writes a header.
+	return &responseWriter{ResponseWriter: w, status: http.StatusOK}
 }
 
 func (rw *responseWriter) WriteHeader(code int) {
@@ -25,9 +27,38 @@ func (rw *responseWriter) WriteHeader(code int) {
 		return
 	}
 
+	// Informational headers may be followed by more headers; 101 is final.
+	if code >= 100 && code < 200 && code != http.StatusSwitchingProtocols {
+		rw.ResponseWriter.WriteHeader(code)
+		return
+	}
+
 	rw.status = code
 	rw.ResponseWriter.WriteHeader(code)
 	rw.wroteHeader = true
+}
+
+// Unwrap gives http.ResponseController access to the underlying writer.
+func (rw *responseWriter) Unwrap() http.ResponseWriter {
+	return rw.ResponseWriter
+}
+
+// Flush keeps streaming handlers, which look for an http.Flusher, working.
+func (rw *responseWriter) Flush() {
+	if !rw.wroteHeader {
+		rw.WriteHeader(http.StatusOK)
+	}
+	_ = http.NewResponseController(rw.ResponseWriter).Flush()
+}
+
+// Hijack keeps connection upgrades, such as WebSockets, working.
+func (rw *responseWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	conn, buf, err := http.NewResponseController(rw.ResponseWriter).Hijack()
+	if err == nil {
+		rw.status = http.StatusSwitchingProtocols
+		rw.wroteHeader = true
+	}
+	return conn, buf, err
 }
 
 func (rw *responseWriter) Write(b []byte) (int, error) {
@@ -76,31 +107,32 @@ func AnalyticsWithClient(apiKey string, config *Config) (func(next http.Handler)
 	client := core.NewClient(apiKey, "Chi", config.PrivacyLevel, config.ServerURL)
 	middleware := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			rw := createResponseWriter(w) // Wrap to store status code
+			start := time.Now()
+			// Stays true if a handler panics. The panic is left to propagate, so
+			// recoverer middleware registered earlier can report and answer it.
+			panicked := true
 			defer func() {
-				if err := recover(); err != nil {
-					w.WriteHeader(http.StatusInternalServerError)
+				status := rw.status
+				if panicked && !rw.wroteHeader {
+					status = http.StatusInternalServerError
 				}
+
+				client.LogRequest(core.RequestData{
+					Hostname:     getHostname(r, config),
+					IPAddress:    getIPAddress(r, config),
+					Path:         getPath(r, config),
+					UserAgent:    getUserAgent(r, config),
+					Method:       r.Method,
+					Status:       status,
+					ResponseTime: time.Since(start).Milliseconds(),
+					UserID:       getUserID(r, config),
+					CreatedAt:    start.Format(time.RFC3339),
+				})
 			}()
 
-			ctx := r.Context()
-			rw := createResponseWriter(w) // Wrap to store status code
-
-			start := time.Now()
-			next.ServeHTTP(rw, r.WithContext(ctx))
-
-			data := core.RequestData{
-				Hostname:     getHostname(r, config),
-				IPAddress:    getIPAddress(r, config),
-				Path:         getPath(r, config),
-				UserAgent:    getUserAgent(r, config),
-				Method:       r.Method,
-				Status:       rw.status,
-				ResponseTime: time.Since(start).Milliseconds(),
-				UserID:       getUserID(r, config),
-				CreatedAt:    start.Format(time.RFC3339),
-			}
-
-			client.LogRequest(data)
+			next.ServeHTTP(rw, r)
+			panicked = false
 		})
 	}
 	return middleware, client
