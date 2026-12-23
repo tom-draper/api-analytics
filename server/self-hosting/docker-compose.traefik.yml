@@ -75,7 +75,7 @@ services:
       - proxy
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=proxy"
+      - "traefik.docker.network=api-analytics-proxy"
       - "traefik.http.routers.api.rule=Host(`${DOMAIN_NAME}`) && PathPrefix(`/api`)"
       - "traefik.http.routers.api.entrypoints=websecure"
       - "traefik.http.routers.api.tls.certresolver=letsencrypt"
@@ -112,7 +112,7 @@ services:
       - proxy
     labels:
       - "traefik.enable=true"
-      - "traefik.docker.network=proxy"
+      - "traefik.docker.network=api-analytics-proxy"
       - "traefik.http.routers.logger.rule=(Host(`${DOMAIN_NAME}`) && PathPrefix(`/api/log-request`)) || (Host(`${DOMAIN_NAME}`) && Path(`/api/requests`) && Method(`POST`))"
       - "traefik.http.routers.logger.entrypoints=websecure"
       - "traefik.http.routers.logger.tls.certresolver=letsencrypt"
@@ -147,6 +147,8 @@ networks:
   internal:
     driver: bridge
   proxy:
+    # Fixed name, so that the traefik.docker.network labels match it
+    name: api-analytics-proxy
     driver: bridge
 
 volumes:
