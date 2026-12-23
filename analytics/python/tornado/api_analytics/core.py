@@ -27,7 +27,6 @@ _flusher_started = False
 _flusher_lock = threading.Lock()
 
 logger = logging.getLogger("api_analytics")
-logger.setLevel(logging.DEBUG)
 
 
 def log_request(
@@ -37,7 +36,6 @@ def log_request(
     privacy_level: int,
     server_url: str,
 ):
-    logger.debug(f"Logging request: {request_data}")
     if not api_key:
         logger.debug("Aborting log request: API key is not set.")
         return
