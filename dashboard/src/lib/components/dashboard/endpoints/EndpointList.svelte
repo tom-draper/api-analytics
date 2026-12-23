@@ -2,6 +2,11 @@
 	import type { Endpoint } from '#lib/endpoints.js';
 	import { statusSuccess, statusRedirect, statusBad, statusError } from '#lib/status.js';
 
+	/** Drops the method from the '<method>  <path>' label; the path may contain spaces. */
+	function pathOnly(endpoint: Endpoint): string {
+		return endpoint.path.slice(endpoint.path.indexOf('  ') + 2);
+	}
+
 	function handleSelect(path: string, status: number): void {
 		selectEndpoint?.(path, status);
 	}
@@ -24,7 +29,7 @@
 				class="endpoint"
 				id="endpoint-{i}"
 				title="Status: {endpoint.status}"
-				onclick={() => handleSelect(endpoint.path.split(' ')[2], endpoint.status)}
+				onclick={() => handleSelect(pathOnly(endpoint), endpoint.status)}
 			>
 				<div class="path">
 					<span class="font-semibold">{endpoint.count.toLocaleString()}</span>

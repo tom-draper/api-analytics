@@ -378,7 +378,7 @@ export function aggregate(
 
 		// 9. Endpoints
 		const ePath = settings.ignoreParams ? stripParams(path) : path;
-		const eKey = `${ePath}${status}`;
+		const eKey = `${method} ${ePath} ${status}`;
 		let ep = endpointFreq[eKey];
 		if (!ep) {
 			ep = { path: `${methodMap[method]}  ${ePath}`, status, count: 0 };
