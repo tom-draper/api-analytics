@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -47,21 +48,37 @@ func AnalyticsWithClient(apiKey string, config *Config) (echo.MiddlewareFunc, *c
 	middleware := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			start := time.Now()
+			// Stays true if a handler panics, so the deferred log records the 500
+			// that recover middleware registered earlier will respond with.
+			panicked := true
+			defer func() {
+				status := c.Response().Status
+				if panicked {
+					status = http.StatusInternalServerError
+				}
+
+				client.LogRequest(core.RequestData{
+					Hostname:     getHostname(c, config),
+					IPAddress:    getIPAddress(c, config),
+					Path:         getPath(c, config),
+					UserAgent:    getUserAgent(c, config),
+					Method:       c.Request().Method,
+					Status:       status,
+					ResponseTime: time.Since(start).Milliseconds(),
+					UserID:       getUserID(c, config),
+					CreatedAt:    start.Format(time.RFC3339),
+				})
+			}()
+
 			err := next(c)
-
-			data := core.RequestData{
-				Hostname:     getHostname(c, config),
-				IPAddress:    getIPAddress(c, config),
-				Path:         getPath(c, config),
-				UserAgent:    getUserAgent(c, config),
-				Method:       c.Request().Method,
-				Status:       c.Response().Status,
-				ResponseTime: time.Since(start).Milliseconds(),
-				UserID:       getUserID(c, config),
-				CreatedAt:    start.Format(time.RFC3339),
+			if err != nil {
+				// Echo only turns a returned error into a response after every
+				// middleware has finished, so run the error handler here to record
+				// the status that is really sent. The response is then committed, so
+				// returning the error to outer middleware does not send it twice.
+				c.Error(err)
 			}
-
-			client.LogRequest(data)
+			panicked = false
 			return err
 		}
 	}

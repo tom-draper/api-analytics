@@ -2,6 +2,7 @@ package analytics
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -374,5 +375,68 @@ func BenchmarkEchoAnalyticsMiddleware(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		e.ServeHTTP(rec, req)
+	}
+}
+
+func TestEchoReturnedErrorStatus(t *testing.T) {
+	e, mockServer, client := setupEchoTest(t, nil)
+	e.GET("/teapot", func(c echo.Context) error { return echo.NewHTTPError(http.StatusTeapot, "teapot") })
+	e.GET("/plain", func(c echo.Context) error { return errors.New("plain") })
+
+	expected := map[string]int{"/teapot": 418, "/plain": 500, "/unmatched": 404}
+	for path, status := range expected {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != status {
+			t.Errorf("%s: expected response status %d, got %d", path, status, rec.Code)
+		}
+	}
+	client.Shutdown()
+
+	requests := mockServer.GetRequests()
+	if len(requests) != len(expected) {
+		t.Fatalf("Expected %d logged requests, got %d", len(expected), len(requests))
+	}
+	for _, r := range requests {
+		if r.Status != expected[r.Path] {
+			t.Errorf("%s: expected logged status %d, got %d", r.Path, expected[r.Path], r.Status)
+		}
+	}
+}
+
+func TestEchoPanicIsLogged(t *testing.T) {
+	mockServer := NewMockAnalyticsServer()
+	defer mockServer.Close()
+	config := NewConfig()
+	config.ServerURL = mockServer.URL()
+
+	e := echo.New()
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) (err error) {
+			defer func() {
+				if recover() != nil {
+					err = echo.ErrInternalServerError
+				}
+			}()
+			return next(c)
+		}
+	})
+	handler, client := AnalyticsWithClient("test-api-key", config)
+	e.Use(handler)
+	e.GET("/panic", func(c echo.Context) error { panic("test panic") })
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/panic", nil))
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("Expected status 500, got %d", rec.Code)
+	}
+	client.Shutdown()
+
+	requests := mockServer.GetRequests()
+	if len(requests) != 1 {
+		t.Fatalf("Expected 1 logged request, got %d", len(requests))
+	}
+	if requests[0].Status != http.StatusInternalServerError {
+		t.Errorf("Expected logged status 500, got %d", requests[0].Status)
 	}
 }
