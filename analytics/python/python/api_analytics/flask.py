@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from time import time
 from typing import Callable, Union
 
@@ -37,7 +37,7 @@ def add_middleware(app: Flask, api_key: str, config: "Config" = None):
             "status": response.status_code,
             "response_time": int((time() - g.analytics_start) * 1000),
             "user_id": config.get_user_id(request),
-            "created_at": datetime.now().isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
         log_request(

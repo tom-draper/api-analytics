@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from time import time
 from typing import Callable, Union
 
@@ -41,7 +41,7 @@ class Analytics(RequestHandler):
             "status": self.get_status(),
             "response_time": int((time() - self.start) * 1000),
             "user_id": self.config.get_user_id(self.request),
-            "created_at": datetime.now().isoformat(),
+            "created_at": datetime.now(timezone.utc).isoformat(),
         }
 
         log_request(
