@@ -235,6 +235,53 @@ RSpec.describe Analytics do
       end
     end
 
+    describe 'uploading' do
+      def fill(count)
+        middleware.instance_variable_set(:@requests, Array.new(count) { |i| { response_time: i } })
+      end
+
+      def buffered
+        middleware.instance_variable_get(:@requests).map { |r| r[:response_time] }
+      end
+
+      it 'splits a large buffer into batches of 2000' do
+        sizes = []
+        allow(middleware).to receive(:post_requests) { |requests| sizes << requests.length && nil }
+        fill(4500)
+        middleware.flush
+        expect(sizes).to eq([2000, 2000, 500])
+        expect(buffered).to be_empty
+      end
+
+      it 'keeps unsent requests in order after a temporary failure' do
+        allow(middleware).to receive(:post_requests).and_return(nil, :retry)
+        fill(4500)
+        middleware.flush
+        expect(buffered).to eq((2000...4500).to_a)
+      end
+
+      it 'stops buffering when the buffer is full' do
+        fill(Analytics::Middleware::MAX_BUFFERED)
+        middleware.call(mock_env)
+        expect(buffered.length).to eq(Analytics::Middleware::MAX_BUFFERED)
+      end
+
+      { 201 => nil, 400 => nil, 401 => nil, 408 => :retry, 429 => :retry, 503 => :retry }.each do |code, result|
+        it "returns #{result.inspect} for a #{code} response" do
+          allow(middleware).to receive(:post_requests).and_call_original
+          http = double(request: double(code: code.to_s))
+          allow(Net::HTTP).to receive(:start).and_yield(http)
+          expect(middleware.send(:post_requests, [{}])).to eq(result)
+        end
+      end
+
+      it 'retries after a connection failure' do
+        allow(middleware).to receive(:post_requests).and_call_original
+        allow(Net::HTTP).to receive(:start).and_raise(Errno::ECONNREFUSED)
+        expect(middleware.send(:post_requests, [{}])).to eq(:retry)
+      end
+    end
+
     describe 'resilience' do
       it 'never breaks the response when a data mapper raises' do
         raising = Analytics::Config.new(0, Analytics::Config.new.server_url, ->(_env) { raise 'boom' })

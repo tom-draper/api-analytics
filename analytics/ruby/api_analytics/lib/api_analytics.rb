@@ -8,6 +8,13 @@ require 'time'
 module Analytics
   class Middleware
     FLUSH_INTERVAL = 60
+    # The most requests the logger stores from a single post; it silently
+    # discards the rest.
+    MAX_BATCH_SIZE = 2000
+    # Bounds memory use during an outage or a burst of traffic. A full buffer is
+    # five posts, which stays within the logger's limit of ten per minute for
+    # each API key.
+    MAX_BUFFERED = 5 * MAX_BATCH_SIZE
 
     def initialize(app, api_key, config = Config.new)
       @app = app
@@ -17,6 +24,7 @@ module Analytics
       @requests = []
       @last_posted = Time.now
       @mutex = Mutex.new
+      @upload_mutex = Mutex.new
       @flusher_started = false
     end
 
@@ -61,7 +69,7 @@ module Analytics
           @last_posted = Time.now
         end
       end
-      post_requests(requests_to_post) if requests_to_post
+      upload(requests_to_post) if requests_to_post
     end
 
     private
@@ -98,6 +106,23 @@ module Analytics
       @config.get_ip_address.call(env)
     end
 
+    # upload posts requests in batches the logger accepts in full, one upload at a
+    # time. It stops at the first temporary failure, as the batches after it would
+    # most likely fail too, and puts the unsent requests back to retry later.
+    def upload(requests)
+      @upload_mutex.synchronize do
+        until requests.empty?
+          break if post_requests(requests.first(MAX_BATCH_SIZE)) == :retry
+
+          requests = requests.drop(MAX_BATCH_SIZE)
+        end
+      end
+      return if requests.empty?
+
+      @mutex.synchronize { @requests = (requests + @requests).first(MAX_BUFFERED) }
+    end
+
+    # post_requests uploads one batch and returns :retry after a temporary failure.
     def post_requests(requests)
       return if @api_key.to_s.empty?
 
@@ -110,12 +135,20 @@ module Analytics
 
       url = @config.server_url.end_with?('/') ? @config.server_url + 'api/log-request' : @config.server_url + '/api/log-request'
       uri = URI(url)
+      body = payload.to_json
 
       Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: 10, read_timeout: 10) do |http|
         request = Net::HTTP::Post.new(uri, 'Content-Type' => 'application/json')
-        request.body = payload.to_json
-        http.request(request)
+        request.body = body
+        response = http.request(request)
+        # Client errors such as an invalid API key fail the same way every time,
+        # so retrying them would only hold on to the memory.
+        retry_later = response.code.to_i >= 500 || [408, 429].include?(response.code.to_i)
+        retry_later ? :retry : nil
       end
+    rescue SystemCallError, SocketError, IOError, Timeout::Error, OpenSSL::SSL::SSLError,
+           Net::HTTPBadResponse, Net::ProtocolError
+      :retry
     end
 
     def log_request(request_data)
@@ -123,7 +156,7 @@ module Analytics
       requests_to_post = nil
 
       @mutex.synchronize do
-        @requests.push(request_data)
+        @requests.push(request_data) if @requests.length < MAX_BUFFERED
         if (now - @last_posted) > 60.0
           requests_to_post = @requests.dup
           @requests = []
@@ -131,7 +164,7 @@ module Analytics
         end
       end
 
-      Thread.new { post_requests(requests_to_post) } if requests_to_post
+      Thread.new { upload(requests_to_post) } if requests_to_post
     end
   end
 
