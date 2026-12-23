@@ -157,7 +157,8 @@
 
 	$effect(() => {
 		if (data && filter) {
-			filteredRequests = applyFilter(data.requests, filter);
+			// A plain copy, as reading reactive state for every row is slow
+			filteredRequests = applyFilter(data.requests, $state.snapshot(filter));
 		}
 	});
 
