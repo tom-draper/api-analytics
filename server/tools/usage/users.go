@@ -101,9 +101,9 @@ func (c *Client) TotalUsers(ctx context.Context) ([]UserRow, error) {
 // TopUsers returns the top N users by request count
 func (c *Client) TopUsers(ctx context.Context, n int) ([]User, error) {
 	query := `
-		SELECT requests.api_key, users.created_at, COUNT(*) AS total_requests,
-		       COALESCE(SUM(CASE WHEN DATE(created_at) = CURRENT_DATE THEN 1 ELSE 0 END), 0) AS daily_requests,
-		       COALESCE(SUM(CASE WHEN DATE(created_at) >= CURRENT_DATE - INTERVAL '7 days' THEN 1 ELSE 0 END), 0) AS weekly_requests
+		SELECT requests.api_key, COALESCE(users.created_at, MIN(requests.created_at)) AS created_at, COUNT(*) AS total_requests,
+		       COALESCE(SUM(CASE WHEN DATE(requests.created_at) = CURRENT_DATE THEN 1 ELSE 0 END), 0) AS daily_requests,
+		       COALESCE(SUM(CASE WHEN DATE(requests.created_at) >= CURRENT_DATE - INTERVAL '7 days' THEN 1 ELSE 0 END), 0) AS weekly_requests
 		FROM requests
 		LEFT JOIN users ON users.api_key = requests.api_key
 		GROUP BY requests.api_key, users.created_at
