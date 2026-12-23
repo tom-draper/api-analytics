@@ -6,50 +6,40 @@ import (
 	"log"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
-// DeleteExpiredUsers removes users who have been unused or retired past the
+// DeleteExpiredUsers removes users who have been inactive for longer than the
 // expiry duration. When force is false it only logs what it would delete.
 func (c *Client) DeleteExpiredUsers(userExpiry time.Duration, force bool) error {
-	if err := c.deleteExpiredUnusedUsers(userExpiry, force); err != nil {
-		return err
+	apiKeys, err := c.expiredUsers(userExpiry)
+	if err != nil {
+		return fmt.Errorf("failed to fetch expired users: %w", err)
 	}
-	if err := c.deleteExpiredRetiredUsers(userExpiry, force); err != nil {
-		return err
+
+	log.Printf("%d expired users found\n", len(apiKeys))
+	for _, apiKey := range apiKeys {
+		c.deleteExpiredUser(apiKey, force)
 	}
 	return nil
 }
 
-// deleteExpiredUnusedUsers removes users who never made requests and are past expiry
-func (c *Client) deleteExpiredUnusedUsers(userExpiry time.Duration, force bool) error {
-	usersList, err := c.usageClient.UnusedUsers(c.ctx)
+// expiredUsers returns the API keys of users who signed up, last opened their
+// dashboard and last logged a request before the expiry duration, and who have
+// no monitors. A monitor keeps a user active, as it runs without them.
+func (c *Client) expiredUsers(userExpiry time.Duration) ([]string, error) {
+	query := `
+		SELECT api_key FROM users u
+		WHERE GREATEST(created_at, last_accessed) < $1
+		AND NOT EXISTS (SELECT FROM monitor WHERE api_key = u.api_key)
+		AND NOT EXISTS (SELECT FROM requests WHERE api_key = u.api_key AND created_at >= $1)
+		ORDER BY created_at;`
+	rows, err := c.db.Pool.Query(c.ctx, query, time.Now().Add(-userExpiry))
 	if err != nil {
-		return fmt.Errorf("failed to fetch unused users: %w", err)
+		return nil, err
 	}
-
-	log.Printf("%d unused users found\n", len(usersList))
-	for _, user := range usersList {
-		if time.Since(user.CreatedAt) > userExpiry {
-			c.deleteExpiredUser(user.APIKey, force)
-		}
-	}
-	return nil
-}
-
-// deleteExpiredRetiredUsers removes users who haven't made requests in a while and are past expiry
-func (c *Client) deleteExpiredRetiredUsers(userExpiry time.Duration, force bool) error {
-	usersList, err := c.usageClient.SinceLastRequestUsers(c.ctx)
-	if err != nil {
-		return fmt.Errorf("failed to fetch retired users: %w", err)
-	}
-
-	log.Printf("%d retired users found\n", len(usersList))
-	for _, user := range usersList {
-		if time.Since(user.CreatedAt) > userExpiry {
-			c.deleteExpiredUser(user.APIKey, force)
-		}
-	}
-	return nil
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 // deleteExpiredUser deletes one expired user in batch mode. Without force it is
