@@ -117,6 +117,10 @@ Example:
 curl --header "X-AUTH-TOKEN: YOUR-API-KEY" https://apianalytics-server.com/api/data?page=3&dateFrom=2022-01-01&hostname=apianalytics.dev&status=200&userId=b56cbd92-1168-4d7b-8d94-0418da207908
 ```
 
+## Uploads
+
+Requests are uploaded at most once a minute, after the response has been sent. Until then they are held in a private `api-analytics` folder in the system temporary directory, shared between PHP processes. Each upload is started by an incoming request, so on a quiet API the latest requests appear on the dashboard once the next request arrives.
+
 ## Customisation
 
 Custom mapping functions can override the default behaviour:

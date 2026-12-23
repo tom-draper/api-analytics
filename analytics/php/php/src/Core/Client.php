@@ -7,12 +7,19 @@ namespace ApiAnalytics\Core;
 /**
  * Core analytics client that handles request buffering and batched posting.
  *
- * Requests are buffered and sent to the API Analytics server every 60 seconds
- * or when the script terminates (via shutdown function).
+ * Requests are buffered in memory until the script terminates, then added to a
+ * file shared with the other PHP processes. Whichever process finds that the last
+ * upload was over 60 seconds ago sends everything to the API Analytics server.
  */
 class Client
 {
     private const FLUSH_INTERVAL_SECONDS = 60;
+
+    // The server ignores anything beyond this many requests in one upload.
+    private const MAX_BATCH_SIZE = 2000;
+
+    // Limits how much is kept while the server is unreachable.
+    private const MAX_BUFFERED = 10000;
 
     // Analytics posting is best-effort, so keep timeouts short: the flush runs
     // synchronously at request shutdown, and a slow or unreachable server must
@@ -48,11 +55,13 @@ class Client
             return;
         }
 
-        $this->requests[] = $requestData;
+        if (count($this->requests) < self::MAX_BUFFERED) {
+            $this->requests[] = $requestData;
+        }
 
         $now = microtime(true);
-        if (($now - $this->lastPosted) > self::FLUSH_INTERVAL_SECONDS && count($this->requests) > 0) {
-            $this->postRequests();
+        if (($now - $this->lastPosted) > self::FLUSH_INTERVAL_SECONDS) {
+            $this->postRequests(self::FLUSH_INTERVAL_SECONDS);
         }
     }
 
@@ -74,13 +83,13 @@ class Client
     }
 
     /**
-     * Force flush all buffered requests to the server.
+     * Upload all buffered requests now, without waiting for the next interval.
+     * This is not needed for each web request, and the server rejects uploads
+     * that are too frequent.
      */
     public function flush(): void
     {
-        if (count($this->requests) > 0) {
-            $this->postRequests();
-        }
+        $this->postRequests(0);
     }
 
     /**
@@ -126,51 +135,118 @@ class Client
             fastcgi_finish_request();
         }
 
-        $this->flush();
+        $this->postRequests(self::FLUSH_INTERVAL_SECONDS);
     }
 
-    private function postRequests(): void
+    /**
+     * Hand the buffer to the spool, then upload everything in it if the last
+     * attempt by any process was at least $intervalSeconds ago.
+     */
+    private function postRequests(int $intervalSeconds): void
     {
         if (empty($this->apiKey) || count($this->requests) === 0) {
             return;
         }
 
-        $payload = [
-            'api_key' => $this->apiKey,
-            'requests' => array_map(fn(RequestData $r) => $r->toArray(), $this->requests),
-            'framework' => $this->framework,
-            'privacy_level' => $this->config->privacyLevel,
-        ];
-
-        $this->sendRequest($payload);
+        $requests = $this->requests;
         $this->requests = [];
         $this->lastPosted = microtime(true);
+
+        // A client can put invalid bytes in its path or user agent. Substitute
+        // them, because json_encode would otherwise reject the request.
+        $lines = array_map(
+            fn(RequestData $r) => (string) json_encode($r->toArray(), JSON_INVALID_UTF8_SUBSTITUTE),
+            $requests
+        );
+
+        $spool = $this->createSpool();
+        $pending = $spool->exchange($lines, $intervalSeconds);
+
+        if ($pending !== null) {
+            $unsent = $this->upload($pending);
+            if ($unsent !== []) {
+                $spool->restore($unsent);
+            }
+            return;
+        }
+
+        // There is no usable temporary directory, so requests can only be kept
+        // in memory for as long as this process lives.
+        $unsent = $this->upload($lines);
+        if ($unsent !== []) {
+            $this->requests = array_slice($requests, -count($unsent));
+        }
     }
 
-    private function sendRequest(array $payload): void
+    /**
+     * Requests can only share an upload if everything else in it is the same.
+     */
+    private function createSpool(): Spool
+    {
+        $name = hash('sha256', implode("\n", [
+            $this->config->getApiEndpoint(),
+            $this->apiKey,
+            $this->framework,
+            $this->config->privacyLevel,
+        ]));
+
+        return new Spool($name, self::MAX_BUFFERED);
+    }
+
+    /**
+     * Upload requests in batches the server accepts, stopping at the first
+     * temporary failure.
+     *
+     * @param string[] $lines JSON-encoded requests
+     * @return string[] The requests to try again later
+     */
+    private function upload(array $lines): array
+    {
+        foreach (array_chunk($lines, self::MAX_BATCH_SIZE) as $i => $batch) {
+            $json = sprintf(
+                '{"api_key":%s,"requests":[%s],"framework":%s,"privacy_level":%d}',
+                json_encode($this->apiKey, JSON_INVALID_UTF8_SUBSTITUTE),
+                implode(',', $batch),
+                json_encode($this->framework, JSON_INVALID_UTF8_SUBSTITUTE),
+                $this->config->privacyLevel
+            );
+
+            if ($this->isTemporaryFailure($this->sendRequest($json))) {
+                return array_slice($lines, $i * self::MAX_BATCH_SIZE);
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Whether the same upload could succeed later. Any other rejection, such as
+     * an invalid API key, would only be repeated.
+     */
+    private function isTemporaryFailure(int $status): bool
+    {
+        return $status === 0 || $status === 408 || $status === 429 || $status >= 500;
+    }
+
+    /**
+     * @return int The response status, or 0 if there was no response
+     */
+    private function sendRequest(string $json): int
     {
         $url = $this->config->getApiEndpoint();
-        // A client can put invalid bytes in its path or user agent. Substitute
-        // them, because json_encode would otherwise reject the whole batch.
-        $json = json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE);
-
-        if ($json === false) {
-            return;
-        }
 
         if (function_exists('curl_init')) {
-            $this->sendWithCurl($url, $json);
-            return;
+            return $this->sendWithCurl($url, $json);
         }
 
-        $this->sendWithFileGetContents($url, $json);
+        return $this->sendWithStream($url, $json);
     }
 
-    private function sendWithCurl(string $url, string $json): void
+    private function sendWithCurl(string $url, string $json): int
     {
         $ch = curl_init($url);
         if ($ch === false) {
-            return;
+            return 0;
         }
 
         curl_setopt_array($ch, [
@@ -185,15 +261,18 @@ class Client
             CURLOPT_CONNECTTIMEOUT => self::CONNECT_TIMEOUT_SECONDS,
         ]);
 
-        curl_exec($ch);
+        $succeeded = curl_exec($ch) !== false;
+        $status = $succeeded ? (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE) : 0;
         // Handles are objects freed automatically since PHP 8.0, where curl_close is
         // a no-op (deprecated in 8.5). It is only needed to free the PHP 7 resource.
         if (PHP_VERSION_ID < 80000) {
             curl_close($ch);
         }
+
+        return $status;
     }
 
-    private function sendWithFileGetContents(string $url, string $json): void
+    private function sendWithStream(string $url, string $json): int
     {
         $context = stream_context_create([
             'http' => [
@@ -205,6 +284,21 @@ class Client
             ],
         ]);
 
-        @file_get_contents($url, false, $context);
+        $stream = @fopen($url, 'rb', false, $context);
+        if ($stream === false) {
+            return 0;
+        }
+
+        $headers = stream_get_meta_data($stream)['wrapper_data'] ?? [];
+        fclose($stream);
+
+        // Redirects add their own status lines, so the last one is the result
+        $status = 0;
+        foreach ($headers as $header) {
+            if (preg_match('/^HTTP\/\S+ (\d{3})/', $header, $match) === 1) {
+                $status = (int) $match[1];
+            }
+        }
+        return $status;
     }
 }
