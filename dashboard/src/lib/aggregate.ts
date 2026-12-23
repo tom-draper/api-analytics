@@ -2,7 +2,7 @@ import { ColumnIndex, methodMap, topListLimit } from '#lib/consts.js';
 import { periodToDays, type Period } from '#lib/period.js';
 import { statusSuccessful } from '#lib/status.js';
 import type { DashboardSettings } from '#lib/settings.js';
-import { stripParams } from '#lib/path.js';
+import { pathVersion, stripParams } from '#lib/path.js';
 
 export type ActivityBucket = {
 	date: number;
@@ -343,8 +343,7 @@ export function aggregate(
 		// 6. Version (regex on path, cached per unique path)
 		let cachedVersion = pathVersionCache.get(path);
 		if (cachedVersion === undefined) {
-			const vMatch = path.match(/[^a-z0-9](v\d)[^a-z0-9]/i);
-			cachedVersion = vMatch ? vMatch[1] : null;
+			cachedVersion = pathVersion(settings.ignoreParams ? stripParams(path) : path);
 			pathVersionCache.set(path, cachedVersion);
 		}
 		if (cachedVersion !== null) {

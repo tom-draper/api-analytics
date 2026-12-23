@@ -2,7 +2,7 @@ import { ColumnIndex } from '#lib/consts.js';
 import { periodToDays } from '#lib/period.js';
 import type { DashboardSettings } from '#lib/settings.js';
 import { userTargeted } from '#lib/user.js';
-import { stripParams } from '#lib/path.js';
+import { pathVersion, stripParams } from '#lib/path.js';
 import { clientCandidates, deviceCandidates, osCandidates, matchLabel } from '#lib/device.js';
 
 function lowerBound(data: RequestsData, targetMs: number): number {
@@ -141,8 +141,7 @@ export function getPeriodData(
 		if (settings.targetVersion !== null) {
 			version = pathVersionCache.get(path);
 			if (version === undefined) {
-				const m = path.match(/[^a-z0-9](v\d)[^a-z0-9]/i);
-				version = m ? m[1] : null;
+				version = pathVersion(path);
 				pathVersionCache.set(path, version);
 			}
 		}
