@@ -37,6 +37,11 @@ RSpec.describe Analytics do
       expect(config.get_path.call(env)).to eq('/users')
     end
 
+    it 'extracts path when the server does not set REQUEST_PATH' do
+      env = Rack::MockRequest.env_for('/users?page=1', script_name: '/api')
+      expect(config.get_path.call(env)).to eq('/api/users')
+    end
+
     it 'extracts hostname from env' do
       env = mock_env('HTTP_HOST' => 'example.com')
       expect(config.get_hostname.call(env)).to eq('example.com')

@@ -172,7 +172,8 @@ module Analytics
     def initialize(
       privacy_level = 0,
       server_url = 'https://www.apianalytics-server.com',
-      get_path = ->(env) { env['REQUEST_PATH'] },
+      # REQUEST_PATH is only set by some servers; the other two are part of Rack.
+      get_path = ->(env) { env['REQUEST_PATH'] || "#{env['SCRIPT_NAME']}#{env['PATH_INFO']}" },
       get_ip_address = lambda { |env|
         env['HTTP_CF_CONNECTING_IP'] ||
           (env['HTTP_X_FORWARDED_FOR'] && env['HTTP_X_FORWARDED_FOR'].split(',').first&.strip) ||
