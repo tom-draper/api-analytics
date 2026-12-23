@@ -127,7 +127,7 @@ func pingMonitors(ctx context.Context, db *database.DB, alerter *alert.Alerter) 
 
 	shuffle(monitored)
 
-	results := pingMonitored(ctx, monitored)
+	results := pingMonitored(ctx, getClient(), monitored)
 	pings := pingRows(results)
 	log.Info(fmt.Sprintf("completed %d pings", len(pings)))
 
@@ -243,8 +243,11 @@ func deleteExpiredPings(ctx context.Context, db *database.DB) error {
 // table cannot spawn thousands of simultaneous connections and goroutines.
 const maxConcurrentPings = 50
 
-func pingMonitored(ctx context.Context, monitored []MonitorRow) []pingResult {
-	client := getClient()
+// pingMonitored pings every URL with client, then closes the connections it left
+// idle: the next cycle uses a new client, so they would never be reused.
+func pingMonitored(ctx context.Context, client http.Client, monitored []MonitorRow) []pingResult {
+	defer client.CloseIdleConnections()
+
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	sem := make(chan struct{}, maxConcurrentPings)
