@@ -1,3 +1,4 @@
 dist
 api_analytics.egg-info
 .pytest_cache
+__pycache__
