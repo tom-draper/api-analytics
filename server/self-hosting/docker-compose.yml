@@ -38,6 +38,7 @@ services:
 
   api:
     container_name: api-analytics-api
+    restart: always
     image: api-analytics-api
     build:
       context: ..
@@ -62,6 +63,7 @@ services:
 
   logger:
     container_name: api-analytics-logger
+    restart: always
     image: api-analytics-logger
     build:
       context: ..

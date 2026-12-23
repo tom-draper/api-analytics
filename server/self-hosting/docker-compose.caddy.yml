@@ -44,6 +44,7 @@ services:
 
   api:
     container_name: api-analytics-api
+    restart: always
     image: api-analytics-api
     build:
       context: ..
@@ -68,6 +69,7 @@ services:
 
   logger:
     container_name: api-analytics-logger
+    restart: always
     image: api-analytics-logger
     build:
       context: ..
@@ -93,6 +95,7 @@ services:
 
   monitor:
     container_name: api-analytics-monitor
+    restart: always
     # Pass email/alert settings from .env (EMAIL_PROVIDER, MONITOR_ALERT_EMAIL,
     # provider credentials). Downtime alerts are off by default.
     env_file:
