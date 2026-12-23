@@ -12,7 +12,7 @@
 	let maxDate = $state<Date | null>(null);
 
 	$effect(() => {
-		if (data && filter) {
+		if (data.requests.length > 0 && filter) {
 			minDate = data.requests[0][ColumnIndex.CreatedAt];
 			maxDate = data.requests[data.requests.length - 1][ColumnIndex.CreatedAt];
 

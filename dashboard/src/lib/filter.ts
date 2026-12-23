@@ -41,6 +41,31 @@ export function defaultFilter(data: RequestsData) {
 	return filter;
 }
 
+/**
+ * Widens a filter to cover data that has grown from `previous` to `current`,
+ * keeping whatever the user has changed. Newly seen methods and hostnames are
+ * shown, and an end of the timespan moves only if it was at the edge of the data.
+ */
+export function extendFilter(
+	filter: Filter,
+	previous: RequestsData,
+	current: RequestsData
+): Filter {
+	const before = defaultFilter(previous);
+	const after = defaultFilter(current);
+	const [start, end] = filter.timespan;
+
+	return {
+		...filter,
+		timespan: [
+			start === before.timespan[0] ? after.timespan[0] : start,
+			end === before.timespan[1] ? after.timespan[1] : end
+		],
+		methods: { ...after.methods, ...filter.methods },
+		hostnames: { ...after.hostnames, ...filter.hostnames }
+	};
+}
+
 function getMethods(data: RequestsData) {
 	const methods: { [method: string]: boolean } = {};
 	for (const row of data) {

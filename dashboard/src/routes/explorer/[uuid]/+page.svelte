@@ -9,7 +9,7 @@
 	import Navigation from '#components/explorer/navigation/Navigation.svelte';
 	import Viewer from '#components/explorer/Viewer.svelte';
 	import { statusBad, statusError, statusRedirect, statusSuccess } from '#lib/status.js';
-	import { defaultFilter, type Filter } from '#lib/filter.js';
+	import { defaultFilter, extendFilter, type Filter } from '#lib/filter.js';
 	import { nextDay, toDay } from '#lib/date.js';
 
 	const userID = formatUUID(page.params.uuid ?? '');
@@ -62,11 +62,10 @@
 		if (result.kind === 'empty') return 'done';
 		const body = result.body;
 
-		data.userAgents = { ...data.userAgents, ...body.user_agents };
-		parseDates(body.requests);
-		sortByTime(body.requests);
-		data.requests = data.requests.concat(body.requests);
-		dataStore.set(data);
+		dataStore.set({
+			requests: data.requests.concat(body.requests),
+			userAgents: { ...data.userAgents, ...body.user_agents }
+		});
 		return hasMorePages(body) ? 'more' : 'done';
 	}
 
@@ -105,10 +104,20 @@
 		});
 	}
 
-	function parseDates(data: RequestsData) {
-		for (let i = 0; i < data.length; i++) {
-			data[i][ColumnIndex.CreatedAt] = new Date(data[i][ColumnIndex.CreatedAt]);
-		}
+	/**
+	 * Shows a new set of requests. Rows are copied because the dashboard page
+	 * shares them through the store, with their dates still as strings.
+	 */
+	function setData(value: DashboardData) {
+		const requests = value.requests.map((row) => {
+			const copy: RequestsData[number] = [...row];
+			copy[ColumnIndex.CreatedAt] = new Date(row[ColumnIndex.CreatedAt]);
+			return copy;
+		});
+		sortByTime(requests);
+
+		filter = extendFilter(filter, data.requests, requests);
+		data = { requests, userAgents: value.userAgents };
 	}
 
 	function sortByTime(data: RequestsData) {
@@ -140,10 +149,6 @@
 		return filteredData;
 	}
 
-	function resetFilter() {
-		filter = defaultFilter(data.requests);
-	}
-
 	let data = $state.raw<DashboardData>({ requests: [], userAgents: {} });
 	let filteredRequests = $state.raw<RequestsData>([]);
 	let filter = $state<Filter>(defaultFilter([]));
@@ -154,26 +159,29 @@
 		}
 	});
 
-	onMount(async () => {
-		dataStore.subscribe((value) => {
+	async function load() {
+		const fetched = await getDashboardData();
+		if (isDemo()) {
+			setData(fetched);
+		} else if (firstPageHasMore) {
+			// Fetch page 2 and onwards if initial fetch didn't get all data
+			await fetchAdditionalPages();
+		}
+	}
+
+	onMount(() => {
+		// Fetched pages arrive here too, as each one is written to the store
+		const unsubscribe = dataStore.subscribe((value) => {
 			if (value) {
-				data = value;
+				setData(value);
 			}
 		});
 
 		if (data.requests.length === 0) {
-			data = await getDashboardData();
-
-			if (firstPageHasMore) {
-				// Fetch page 2 and onwards if initial fetch didn't get all data
-				fetchAdditionalPages();
-			}
-
-			parseDates(data.requests);
-			sortByTime(data.requests);
-
-			resetFilter();
+			load();
 		}
+
+		return unsubscribe;
 	});
 </script>
 
