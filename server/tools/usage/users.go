@@ -155,7 +155,7 @@ func (c *Client) UnusedUsers(ctx context.Context) ([]UserTime, error) {
 
 // UnusedUsersRequests returns users with no requests
 func (c *Client) UnusedUsersRequests(ctx context.Context) ([]UserTime, error) {
-	query := "SELECT api_key, created_at, (NOW() - created_at) AS days FROM users u WHERE NOT EXISTS (SELECT FROM requests WHERE api_key = u.api_key) ORDER BY created_at;"
+	query := "SELECT api_key, created_at, date_trunc('second', NOW() - created_at)::text AS days FROM users u WHERE NOT EXISTS (SELECT FROM requests WHERE api_key = u.api_key) ORDER BY created_at;"
 	rows, err := c.db.Pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -176,7 +176,7 @@ func (c *Client) UnusedUsersRequests(ctx context.Context) ([]UserTime, error) {
 
 // UnusedUsersMonitors returns users with no monitors
 func (c *Client) UnusedUsersMonitors(ctx context.Context) ([]UserTime, error) {
-	query := "SELECT api_key, created_at, (NOW() - created_at) AS days FROM users u WHERE NOT EXISTS (SELECT FROM monitor WHERE api_key = u.api_key) ORDER BY created_at;"
+	query := "SELECT api_key, created_at, date_trunc('second', NOW() - created_at)::text AS days FROM users u WHERE NOT EXISTS (SELECT FROM monitor WHERE api_key = u.api_key) ORDER BY created_at;"
 	rows, err := c.db.Pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
@@ -197,7 +197,7 @@ func (c *Client) UnusedUsersMonitors(ctx context.Context) ([]UserTime, error) {
 
 // SinceLastRequestUsers returns users sorted by their last request time
 func (c *Client) SinceLastRequestUsers(ctx context.Context) ([]UserTime, error) {
-	query := "SELECT api_key, created_at, (NOW() - created_at) AS days FROM (SELECT DISTINCT ON (api_key) api_key, created_at FROM requests ORDER BY api_key, created_at DESC) AS derived_table ORDER BY created_at;"
+	query := "SELECT api_key, created_at, date_trunc('second', NOW() - created_at)::text AS days FROM (SELECT DISTINCT ON (api_key) api_key, created_at FROM requests ORDER BY api_key, created_at DESC) AS derived_table ORDER BY created_at;"
 	rows, err := c.db.Pool.Query(ctx, query)
 	if err != nil {
 		return nil, err
