@@ -109,7 +109,8 @@ services:
   # dashboard at their backend with ?source=). Start it with:
   #   docker compose --profile dashboard up -d
   # SERVER_URL is the browser-reachable backend URL, baked in at build time, so
-  # rebuild (--build) after changing DOMAIN_NAME.
+  # rebuild (--build) after changing it. It defaults to https://DOMAIN_NAME; set
+  # SERVER_URL in .env if the backend is served over plain HTTP or elsewhere.
   dashboard:
     container_name: dashboard
     profiles: ["dashboard"]
@@ -117,7 +118,7 @@ services:
       context: ../../dashboard
       dockerfile: Dockerfile
       args:
-        SERVER_URL: https://${DOMAIN_NAME}
+        SERVER_URL: ${SERVER_URL:-https://${DOMAIN_NAME}}
     restart: always
     ports:
       - "5173:3000"
