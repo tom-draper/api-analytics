@@ -12,7 +12,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    entrypoint: /bin/bash -c "envsubst '$${DOMAIN_NAME}' < /etc/nginx/site.conf.template > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"
+    # The periodic reload picks up certificates renewed by certbot
+    entrypoint: /bin/bash -c "envsubst '$${DOMAIN_NAME}' < /etc/nginx/site.conf.template > /etc/nginx/conf.d/default.conf && { while sleep 6h; do nginx -s reload; done & } && exec nginx -g 'daemon off;'"
     environment:
       DOMAIN_NAME: ${DOMAIN_NAME}
     depends_on:
