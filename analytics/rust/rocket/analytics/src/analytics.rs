@@ -5,8 +5,9 @@ use rocket::http::Status;
 use rocket::request::{FromRequest, Outcome};
 use rocket::{Data, Request, Response};
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use tokio::time::interval;
 
 #[derive(Debug, Clone, Serialize)]
 struct RequestData {
@@ -102,40 +103,30 @@ fn get_user_id(_req: &Request) -> String {
     String::new()
 }
 
-struct RequestBuffer {
-    requests: Vec<RequestData>,
-    last_posted: Instant,
-}
-
-impl RequestBuffer {
-    fn new() -> Self {
-        Self {
-            requests: Vec::new(),
-            last_posted: Instant::now(),
-        }
-    }
-}
-
 pub struct Analytics {
     api_key: String,
     config: Config,
-    buffer: Arc<Mutex<RequestBuffer>>,
-    client: Arc<Client>,
+    uploader: OnceLock<Arc<Uploader>>,
 }
 
 impl Analytics {
     pub fn new(api_key: String) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .unwrap_or_else(|_| Client::new());
-
         Self {
             api_key,
             config: Config::default(),
-            buffer: Arc::new(Mutex::new(RequestBuffer::new())),
-            client: Arc::new(client),
+            uploader: OnceLock::new(),
         }
+    }
+
+    // Created on first use, after any `with_*` builder call has run.
+    fn uploader(&self) -> &Arc<Uploader> {
+        self.uploader.get_or_init(|| {
+            Arc::new(Uploader::new(
+                self.api_key.clone(),
+                self.config.server_url.clone(),
+                self.config.privacy_level,
+            ))
+        })
     }
 
     pub fn with_privacy_level(mut self, privacy_level: i32) -> Self {
@@ -196,28 +187,110 @@ impl Analytics {
 #[derive(Clone)]
 pub struct Start<T = Instant>(T);
 
-#[derive(Debug, Clone, Serialize)]
-struct Payload {
-    api_key: String,
-    requests: Vec<RequestData>,
-    framework: String,
+// The logger ignores requests past the 2000th in an upload.
+const MAX_BATCH_SIZE: usize = 2000;
+// The most requests held while the logger is unreachable.
+const MAX_BUFFERED: usize = 10_000;
+const FLUSH_INTERVAL: Duration = Duration::from_secs(60);
+
+#[derive(Debug, Serialize)]
+struct Payload<'a> {
+    api_key: &'a str,
+    requests: &'a [RequestData],
+    framework: &'static str,
     privacy_level: i32,
 }
 
-impl Payload {
-    pub fn new(api_key: String, requests: Vec<RequestData>, privacy_level: i32) -> Self {
+fn new_client() -> Client {
+    Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .unwrap_or_else(|_| Client::new())
+}
+
+struct Uploader {
+    api_key: String,
+    server_url: String,
+    privacy_level: i32,
+    client: Client,
+    requests: Mutex<Vec<RequestData>>,
+}
+
+impl Uploader {
+    fn new(api_key: String, server_url: String, privacy_level: i32) -> Self {
         Self {
             api_key,
-            requests,
-            framework: String::from("Rocket"),
+            server_url,
             privacy_level,
+            client: new_client(),
+            requests: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn push(&self, request: RequestData) {
+        let mut requests = self.requests.lock().unwrap();
+        if requests.len() < MAX_BUFFERED {
+            requests.push(request);
+        }
+    }
+
+    // Uploads everything buffered so far in batches the logger accepts in full.
+    // Stops at the first temporary failure, as the batches after it would most
+    // likely fail too, and puts the unsent requests back to retry later.
+    async fn flush(&self, client: &Client) {
+        let mut pending = std::mem::take(&mut *self.requests.lock().unwrap());
+        while !pending.is_empty() {
+            let count = pending.len().min(MAX_BATCH_SIZE);
+            if !self.post(client, &pending[..count]).await {
+                break;
+            }
+            pending.drain(..count);
+        }
+        if pending.is_empty() {
+            return;
+        }
+
+        let mut requests = self.requests.lock().unwrap();
+        pending.append(&mut requests);
+        pending.truncate(MAX_BUFFERED);
+        *requests = pending;
+    }
+
+    // Uploads one batch. Returns false if it is worth sending again later. Client
+    // errors such as an invalid API key fail the same way every time, so retrying
+    // them would only hold on to the memory.
+    async fn post(&self, client: &Client, requests: &[RequestData]) -> bool {
+        let payload = Payload {
+            api_key: &self.api_key,
+            requests,
+            framework: "Rocket",
+            privacy_level: self.privacy_level,
+        };
+        let url = format!("{}api/log-request", self.server_url);
+        match client.post(url).json(&payload).send().await {
+            Ok(res) => {
+                let status = res.status().as_u16();
+                status < 500 && status != 408 && status != 429
+            }
+            Err(_) => false,
         }
     }
 }
 
-async fn post_requests(client: &Client, data: Payload, server_url: &str) {
-    let url = format!("{}api/log-request", server_url);
-    let _ = client.post(url).json(&data).send().await;
+// Uploads the buffer on a fixed interval until the last user of it is gone.
+fn start_flushing(uploader: &Arc<Uploader>) {
+    let uploader = Arc::downgrade(uploader);
+    tokio::spawn(async move {
+        let mut ticker = interval(FLUSH_INTERVAL);
+        ticker.tick().await; // skip the immediate first tick
+        loop {
+            ticker.tick().await;
+            let Some(uploader) = uploader.upgrade() else {
+                return;
+            };
+            uploader.flush(&uploader.client).await;
+        }
+    });
 }
 
 #[rocket::async_trait]
@@ -230,34 +303,7 @@ impl Fairing for Analytics {
     }
 
     async fn on_ignite(&self, rocket: rocket::Rocket<rocket::Build>) -> rocket::fairing::Result {
-        // Flush buffered requests on a fixed interval so a partial batch is not
-        // held indefinitely when traffic goes idle (on_response only flushes when
-        // a new request arrives).
-        let buffer = Arc::clone(&self.buffer);
-        let client = Arc::clone(&self.client);
-        let api_key = self.api_key.clone();
-        let server_url = self.config.server_url.clone();
-        let privacy_level = self.config.privacy_level;
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(Duration::from_secs(60));
-            ticker.tick().await; // skip the immediate first tick
-            loop {
-                ticker.tick().await;
-                let batch = {
-                    let mut buf = buffer.lock().unwrap();
-                    if buf.requests.is_empty() {
-                        Vec::new()
-                    } else {
-                        buf.last_posted = Instant::now();
-                        std::mem::take(&mut buf.requests)
-                    }
-                };
-                if !batch.is_empty() {
-                    let payload = Payload::new(api_key.clone(), batch, privacy_level);
-                    post_requests(&client, payload, &server_url).await;
-                }
-            }
-        });
+        start_flushing(self.uploader());
         Ok(rocket)
     }
 
@@ -266,16 +312,10 @@ impl Fairing for Analytics {
     }
 
     async fn on_shutdown(&self, _rocket: &rocket::Rocket<rocket::Orbit>) {
-        // Drain any remaining buffered requests on graceful shutdown so the tail
-        // of traffic is not lost between the last interval flush and exit.
-        let batch = {
-            let mut buf = self.buffer.lock().unwrap();
-            std::mem::take(&mut buf.requests)
-        };
-        if !batch.is_empty() {
-            let payload = Payload::new(self.api_key.clone(), batch, self.config.privacy_level);
-            post_requests(&self.client, payload, &self.config.server_url).await;
-        }
+        // Upload what is left on graceful shutdown so the tail of traffic is not
+        // lost between the last interval flush and exit.
+        let uploader = self.uploader();
+        uploader.flush(&uploader.client).await;
     }
 
     async fn on_response<'r>(&self, req: &'r Request<'_>, res: &mut Response<'r>) {
@@ -311,25 +351,7 @@ impl Fairing for Analytics {
             created_at: Utc::now().to_rfc3339(),
         };
 
-        let batch = {
-            let mut buf = self.buffer.lock().unwrap();
-            buf.requests.push(request_data);
-            if buf.last_posted.elapsed().as_secs_f64() > 60.0 {
-                buf.last_posted = Instant::now();
-                std::mem::take(&mut buf.requests)
-            } else {
-                vec![]
-            }
-        };
-
-        if !batch.is_empty() {
-            let payload = Payload::new(self.api_key.clone(), batch, self.config.privacy_level);
-            let server_url = self.config.server_url.clone();
-            let client = Arc::clone(&self.client);
-            tokio::spawn(async move {
-                post_requests(&client, payload, &server_url).await;
-            });
-        }
+        self.uploader().push(request_data);
     }
 }
 
@@ -343,5 +365,114 @@ impl<'r> FromRequest<'r> for Start {
             Start(Some(start)) => Outcome::Success(Start(start.to_owned())),
             Start(None) => Outcome::Error((Status::InternalServerError, ())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A logger that answers each upload with the next status, then with 201.
+    // Yields the number of requests in each upload it receives.
+    fn fake_logger(statuses: &[u16]) -> (String, std::sync::mpsc::Receiver<usize>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let mut statuses = statuses.to_vec().into_iter();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = BufReader::new(stream.unwrap());
+                let mut length = 0;
+                loop {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).unwrap();
+                    if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut body = vec![0; length];
+                stream.read_exact(&mut body).unwrap();
+                let count = String::from_utf8(body).unwrap().matches("\"created_at\"").count();
+                let _ = sender.send(count);
+                let status = statuses.next().unwrap_or(201);
+                write!(
+                    stream.get_mut(),
+                    "HTTP/1.1 {} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    status
+                )
+                .unwrap();
+            }
+        });
+        (url, receiver)
+    }
+
+    fn request_data() -> RequestData {
+        RequestData {
+            hostname: String::new(),
+            ip_address: None,
+            path: String::from("/"),
+            user_agent: String::new(),
+            method: String::from("GET"),
+            response_time: 0,
+            status: 200,
+            user_id: None,
+            created_at: Utc::now().to_rfc3339(),
+        }
+    }
+
+    fn uploader(url: String, count: usize) -> Uploader {
+        let uploader = Uploader::new(String::from("key"), url, 0);
+        for _ in 0..count {
+            uploader.push(request_data());
+        }
+        uploader
+    }
+
+    fn buffered(uploader: &Uploader) -> usize {
+        uploader.requests.lock().unwrap().len()
+    }
+
+    #[rocket::async_test]
+    async fn test_flush_splits_uploads() {
+        let (url, uploads) = fake_logger(&[]);
+        let uploader = uploader(url, 4500);
+        uploader.flush(&new_client()).await;
+        assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [2000, 2000, 500]);
+        assert_eq!(buffered(&uploader), 0);
+    }
+
+    #[rocket::async_test]
+    async fn test_flush_keeps_requests_after_temporary_failure() {
+        for status in [408, 429, 500, 503] {
+            let (url, uploads) = fake_logger(&[201, status]);
+            let uploader = uploader(url, 4500);
+            uploader.flush(&new_client()).await;
+            assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [2000, 2000]);
+            assert_eq!(buffered(&uploader), 2500);
+            uploader.flush(&new_client()).await;
+            assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [2000, 500]);
+            assert_eq!(buffered(&uploader), 0);
+        }
+    }
+
+    #[rocket::async_test]
+    async fn test_flush_drops_rejected_requests() {
+        let (url, uploads) = fake_logger(&[401]);
+        let uploader = uploader(url, 10);
+        uploader.flush(&new_client()).await;
+        assert_eq!(uploads.try_iter().collect::<Vec<_>>(), [10]);
+        assert_eq!(buffered(&uploader), 0);
+    }
+
+    #[test]
+    fn test_buffer_is_bounded() {
+        let uploader = uploader(String::from("http://127.0.0.1:9/"), MAX_BUFFERED + 5);
+        assert_eq!(buffered(&uploader), MAX_BUFFERED);
+        uploader.requests.lock().unwrap().clear();
     }
 }
